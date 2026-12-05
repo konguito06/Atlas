@@ -25,6 +25,7 @@ The first look (sand, navy, teal, gold, no cards) read as quiet but plain, and t
 - **The assistant's sphere is a few hundred to a couple of thousand particles on a turning sphere, drawn on a canvas** (`features/assistant/particle-sphere.tsx`), with no 3D library. Nearer particles are brighter and larger; a few carry the red light.
 - **It moves differently for each state:** idle turns slowly and breathes; listening sends rings down its surface; thinking turns faster and shimmers; responding pulses.
 - **It can come apart:** given `open`, some particles leave the surface and orbit the core as small slivers, and the core shrinks to make room.
+- **It can grow:** given `grow`, it is drawn smaller or larger without changing the size of its particles, so a small sphere opens up into a large one. The large sphere has fewer, bigger particles (about 1,100 at 2 px) than the small one (620, finer).
 - With reduced motion it is drawn once and holds still. Its colours come from the theme (`--sphere-particle`, `--sphere-glow`, `--sphere-accent`).
 
 ### Atlas mode

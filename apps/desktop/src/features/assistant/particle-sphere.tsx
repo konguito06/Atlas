@@ -15,6 +15,7 @@ export function ParticleSphere({
   status = "idle",
   size,
   open = 0,
+  grow = 1,
   className,
 }: {
   status?: AssistantStatus;
@@ -22,12 +23,18 @@ export function ParticleSphere({
   size: number;
   /** How far the sphere has come apart: 0 whole, 1 fully open. */
   open?: number;
+  /**
+   * How large the sphere is drawn, as a share of its full size. Changing it
+   * spreads the particles out (or draws them in) without changing their
+   * size, so a small sphere can open up into a large one.
+   */
+  grow?: number;
   className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // The latest props, read by the running animation without restarting it.
-  const live = useRef({ status, open });
-  live.current = { status, open };
+  const live = useRef({ status, open, grow });
+  live.current = { status, open, grow };
 
   useEffect(() => {
     const element = canvas.current;
@@ -61,7 +68,11 @@ export function ParticleSphere({
     element.height = Math.round(px * ratio);
     context.scale(ratio, ratio);
 
-    const particles = makeParticles(px >= 240 ? 1500 : 620);
+    // A large sphere has fewer, bigger particles, so each one reads as a
+    // fragment; a small one is a fine dust.
+    const large = px >= 240;
+    const particles = makeParticles(large ? 1100 : 620);
+    const dot = large ? 2.1 : Math.max(0.7, px / 260);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let colours = readColours();
     let frame = 0;
@@ -69,17 +80,19 @@ export function ParticleSphere({
     let last = performance.now();
     let turn = 0;
     let shown = live.current.open;
+    let size = live.current.grow;
 
     function draw(now: number) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
-      const { status: mood, open: target } = live.current;
+      const { status: mood, open: target, grow: aim } = live.current;
       if (frame++ % 45 === 0) colours = readColours();
-      // Opening and closing ease towards where they are going.
+      // Opening, closing and growing ease towards where they are going.
       shown += (target - shown) * Math.min(1, dt * 3.4);
+      size += (aim - size) * Math.min(1, dt * 3.6);
       turn += dt * SPEED[mood];
-      render(context, px, particles, colours, t, turn, shown, mood);
+      render(context, px, particles, colours, t, turn, shown, size, dot, mood);
       request = requestAnimationFrame(draw);
     }
 
@@ -92,6 +105,8 @@ export function ParticleSphere({
         0,
         0.6,
         live.current.open,
+        live.current.grow,
+        dot,
         "idle",
       );
       return () => {};
@@ -184,13 +199,15 @@ function render(
   t: number,
   turn: number,
   open: number,
+  grow: number,
+  dot: number,
   mood: AssistantStatus,
 ) {
   const centre = px / 2;
   const opened = ease(Math.max(0, Math.min(1, open)));
   // Whole, the sphere fills the drawing; open, it shrinks to make room for
   // the orbits around it.
-  const radius = px * (0.44 - 0.19 * opened);
+  const radius = px * (0.44 - 0.19 * opened) * grow;
   const breathe =
     1 +
     0.018 * Math.sin(t * 0.9) +
@@ -221,8 +238,6 @@ function render(
   context.beginPath();
   context.arc(centre, centre, reach, 0, Math.PI * 2);
   context.fill();
-
-  const dot = Math.max(0.7, px / 260);
 
   for (const particle of particles) {
     let { x, y, z } = particle;

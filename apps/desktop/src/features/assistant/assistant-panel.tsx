@@ -50,7 +50,7 @@ const SUGGESTIONS: Array<{ text: string; icon: LucideIcon }> = [
 ];
 
 /** The drawing the sphere is made in, and how long opening takes. */
-const STAGE = 440;
+const STAGE = 360;
 const OPEN_MS = 900;
 
 const reducedMotion = () =>
@@ -178,6 +178,9 @@ function AtlasAiMode({
   // Grow from where the sphere was: start there, then move to the centre.
   const [from, setFrom] = useState<string>();
   const [burst, setBurst] = useState(false);
+  // How large the sphere is drawn before it has grown: the small sphere's
+  // size when it grows out of one, a seed otherwise.
+  const [startGrow, setStartGrow] = useState(0.2);
   const settle = useRef(onSettled);
   settle.current = onSettled;
   useLayoutEffect(() => {
@@ -186,10 +189,11 @@ function AtlasAiMode({
     // so matching the two drawings' sizes matches the spheres.
     const box = stage.current?.getBoundingClientRect();
     if (origin && box && box.width > 0 && !reducedMotion()) {
-      const scale = origin.width / STAGE;
+      // Drawn at the small sphere's size, so it starts as that sphere.
+      setStartGrow(origin.width / STAGE);
       const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
       const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
-      setFrom(`translate(${dx}px, ${dy}px) scale(${scale})`);
+      setFrom(`translate(${dx}px, ${dy}px)`);
     }
     const frame = requestAnimationFrame(() =>
       requestAnimationFrame(() => setEntered(true)),
@@ -312,14 +316,14 @@ function AtlasAiMode({
               // Placed at the corner at once, then grown to the centre: only
               // the growing is animated.
               transitionDuration: entered ? `${OPEN_MS}ms` : "0ms",
-              transform:
-                away && from ? from : talking ? "scale(0.38)" : "scale(0.78)",
+              transform: away && from ? from : talking ? "scale(0.46)" : "none",
             }}
           >
             <AtlasSphere
               status={status}
               size={STAGE}
               open={burst && !closing ? 1 : 0}
+              grow={away ? startGrow : 1}
             />
           </div>
         </div>

@@ -6,8 +6,10 @@ interface AtlasSphereProps {
   status?: AssistantStatus;
   /** Diameter in pixels. */
   size?: number;
-  /** How far it has come apart, for Atlas AI mode: 0 to 1. */
+  /** How far it has come apart, for Atlas mode: 0 to 1. */
   open?: number;
+  /** How large it is drawn, as a share of its full size: 0 to 1. */
+  grow?: number;
   className?: string;
 }
 
@@ -19,6 +21,7 @@ export function AtlasSphere({
   status = "idle",
   size = 96,
   open = 0,
+  grow = 1,
   className,
 }: AtlasSphereProps) {
   return (
@@ -26,6 +29,7 @@ export function AtlasSphere({
       status={status}
       size={size}
       open={open}
+      grow={grow}
       className={className}
     />
   );
