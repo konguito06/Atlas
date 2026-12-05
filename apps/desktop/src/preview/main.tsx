@@ -1,0 +1,124 @@
+// A development preview: the real app in a browser, over in-memory sample
+// data, so the interface can be looked at without the Tauri window. Served
+// by `pnpm dev` at /preview.html; never part of the built app.
+
+import type { AssistantEngine } from "@atlas/core";
+import { addDays, toLocalDate } from "@atlas/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { WorkspaceScreen } from "@/features/workspace/workspace-screen";
+import {
+  createFakeData,
+  documentNamed,
+  eventNamed,
+  examNamed,
+  fakeAssistantAccess,
+  taskNamed,
+} from "@/test/fakes";
+import "../index.css";
+
+const today = toLocalDate(new Date());
+const day = (offset: number) => addDays(today, offset);
+const weekday = (new Date().getDay() || 7) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+const data = createFakeData({
+  documents: [
+    documentNamed("Redes — lab report", "d1", {
+      updatedAt: new Date().toISOString(),
+      favorite: true,
+    }),
+    documentNamed("Análise Matemática 2 notes", "d2", {
+      updatedAt: new Date(Date.now() - 864e5).toISOString(),
+    }),
+    documentNamed("LBAW — project plan", "d3", {
+      updatedAt: new Date(Date.now() - 3 * 864e5).toISOString(),
+    }),
+  ],
+  projects: [
+    { id: "p1", name: "LBAW", color: "blue" },
+    { id: "p2", name: "Training", color: "green" },
+  ],
+  tasks: [
+    taskNamed("Finish Redes report", {
+      dueDate: today,
+      priority: "high",
+      projectId: "p1",
+    }),
+    taskNamed("Review Análise Matemática 2", { dueDate: today }),
+    taskNamed("Book physio", { dueDate: day(-1) }),
+    taskNamed("LBAW — Entrega P1", { dueDate: day(3), projectId: "p1" }),
+    taskNamed("Gym", { dueDate: day(1), projectId: "p2" }),
+    taskNamed("Email the tutor", { dueDate: today, status: "done" }),
+  ],
+  exams: [
+    examNamed("Análise Matemática 2 — Teste 2", day(2), { time: "14:00" }),
+    examNamed("Redes de Computadores", day(9), { time: "09:00" }),
+  ],
+  events: [
+    eventNamed("Table tennis — training", today, 1230, 1320),
+    eventNamed("Study group", day(1), 960, 1080),
+    eventNamed("TTC Altena — match", day(5)),
+  ],
+  timetables: [
+    {
+      id: "t1",
+      name: "Semester 1",
+      days: [1, 2, 3, 4, 5, 6, 7],
+      startHour: 8,
+      endHour: 22,
+    },
+  ],
+  entries: [
+    {
+      id: "e1",
+      timetableId: "t1",
+      title: "Redes",
+      day: weekday,
+      startMinute: 540,
+      endMinute: 630,
+      location: "B003",
+      color: "blue",
+    },
+    {
+      id: "e2",
+      timetableId: "t1",
+      title: "Análise Matemática 2",
+      day: weekday,
+      startMinute: 660,
+      endMinute: 780,
+      location: "B201",
+      color: "violet",
+    },
+    {
+      id: "e3",
+      timetableId: "t1",
+      title: "LBAW",
+      day: weekday,
+      startMinute: 900,
+      endMinute: 1020,
+      location: "Lab 2",
+      color: "green",
+    },
+  ],
+});
+
+// ?assistant=1 connects a stand-in that only says it is a preview, so the
+// connected look can be seen. No model is ever called here.
+const previewEngine: AssistantEngine = {
+  async reply(_conversation, { onText }) {
+    await new Promise((done) => setTimeout(done, 1200));
+    onText("This is the design preview, so no model is connected.");
+  },
+};
+const assistant = new URLSearchParams(location.search).has("assistant")
+  ? fakeAssistantAccess(previewEngine)
+  : undefined;
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <StrictMode>
+    <QueryClientProvider client={new QueryClient()}>
+      <WorkspaceScreen data={data} assistant={assistant} />
+    </QueryClientProvider>
+  </StrictMode>,
+);

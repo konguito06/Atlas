@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ATLAS preview</title>
+    <script>
+      // ?theme=dark or ?theme=light; the app's own setting otherwise.
+      const theme = new URLSearchParams(location.search).get("theme");
+      if (theme) localStorage.setItem("atlas.appearance", theme);
+      const choice = localStorage.getItem("atlas.appearance");
+      const dark =
+        choice === "dark" ||
+        (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/preview/main.tsx"></script>
+  </body>
+</html>
