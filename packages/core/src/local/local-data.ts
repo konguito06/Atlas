@@ -509,6 +509,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         dueTime: "due_time",
         projectId: "project_id",
         examId: "exam_id",
+        parentId: "parent_id",
         status: "status",
       } as const;
       for (const [field, column] of Object.entries(columns)) {
@@ -527,6 +528,23 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       if (change.examId) {
         await one(message, "exams", "id", change.examId);
+      }
+      if (change.parentId) {
+        // Subtasks do not nest: the new parent must be top-level, and the
+        // task must have no subtasks of its own.
+        const parent = await one<{ parent_id: string | null }>(
+          message,
+          "tasks",
+          "parent_id",
+          change.parentId,
+        );
+        const [child] = await db.select<{ id: string }>(
+          "SELECT id FROM tasks WHERE parent_id = ? LIMIT 1",
+          [id],
+        );
+        if (parent.parent_id !== null || child || change.parentId === id) {
+          throw new Error(message);
+        }
       }
       await write(
         message,

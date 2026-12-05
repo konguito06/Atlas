@@ -398,6 +398,33 @@ export function describeAtlasData(
         ).rejects.toThrow("Could not add the task.");
       });
 
+      test("a task can become a subtask and a task of its own again, but never nests", async () => {
+        const otherId = randomUUID();
+        await data.createTask({
+          id: otherId,
+          workspaceId,
+          ...draft,
+          title: "Other",
+        });
+
+        expect(
+          (await data.updateTask(otherId, { parentId: taskId })).parentId,
+        ).toBe(taskId);
+        expect(
+          (await data.updateTask(otherId, { parentId: null })).parentId,
+        ).toBeNull();
+        await expect(
+          data.updateTask(otherId, { parentId: subtaskId }),
+        ).rejects.toThrow("Could not save the task.");
+        await expect(
+          data.updateTask(taskId, { parentId: otherId }),
+        ).rejects.toThrow("Could not save the task.");
+        await expect(
+          data.updateTask(otherId, { parentId: otherId }),
+        ).rejects.toThrow("Could not save the task.");
+        await data.deleteTask(otherId);
+      });
+
       test("marking a task done records when, and reopening clears it", async () => {
         const done = await data.updateTask(taskId, { status: "done" });
         const reopened = await data.updateTask(taskId, { status: "doing" });

@@ -221,7 +221,10 @@ export interface TasksData {
   createTask(
     input: { id: string; workspaceId: string } & TaskDraft,
   ): Promise<Task>;
-  /** Marking a task done records when; reopening it clears that. */
+  /**
+   * Marking a task done records when; reopening it clears that. A task can
+   * become a subtask of a top-level task if it has no subtasks itself.
+   */
   updateTask(
     id: string,
     change: Partial<TaskDraft & { status: TaskStatus }>,

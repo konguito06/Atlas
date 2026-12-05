@@ -263,6 +263,17 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       if (!current || failing.includes("saveTask")) {
         throw new Error("Could not save the task.");
       }
+      if (change.parentId) {
+        const parent = tasks.find((task) => task.id === change.parentId);
+        if (
+          !parent ||
+          parent.parentId ||
+          parent.id === id ||
+          tasks.some((task) => task.parentId === id)
+        ) {
+          throw new Error("Could not save the task.");
+        }
+      }
       const saved: Task = {
         ...current,
         ...change,
