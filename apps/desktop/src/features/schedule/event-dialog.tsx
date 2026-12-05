@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,8 @@ interface EventDialogProps {
   /** The event to edit; leave out, and pass `start`, to add a new one. */
   event?: CalendarEvent;
   start?: EventStart;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
   onClose: () => void;
 }
 
@@ -49,6 +52,7 @@ export function EventDialog({
   workspaceId,
   event,
   start,
+  onOpenDocument,
   onClose,
 }: EventDialogProps) {
   const ids = {
@@ -212,6 +216,16 @@ export function EventDialog({
               onChange={(changed) => setNotes(changed.target.value)}
             />
           </div>
+
+          {event && (
+            <LinkedDocuments
+              data={data}
+              workspaceId={workspaceId}
+              kind="event"
+              targetId={event.id}
+              onOpenDocument={onOpenDocument}
+            />
+          )}
 
           {message && (
             <p role="alert" className="text-sm text-destructive">

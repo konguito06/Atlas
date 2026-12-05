@@ -153,6 +153,9 @@ function WorkspaceLayout({
                 initialArea={place.tasksArea}
                 initialTaskId={place.taskId}
                 initialExamId={place.examId}
+                onOpenDocument={(documentId) =>
+                  go({ page: "documents", documentId })
+                }
               />
             )}
             {page === "schedule" && (
@@ -162,6 +165,9 @@ function WorkspaceLayout({
                 initialArea={place.scheduleArea}
                 initialDate={place.date}
                 initialEventId={place.eventId}
+                onOpenDocument={(documentId) =>
+                  go({ page: "documents", documentId })
+                }
               />
             )}
             {page === "documents" && (
@@ -169,6 +175,7 @@ function WorkspaceLayout({
                 data={data}
                 workspaceId={workspace.id}
                 initialDocumentId={place.documentId}
+                onGo={go}
               />
             )}
             {page === "settings" && (

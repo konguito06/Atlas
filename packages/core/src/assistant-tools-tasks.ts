@@ -9,8 +9,10 @@ import {
   findProject,
   findTask,
   id,
+  linksTo,
   quoted,
   recreateTask,
+  restoreLinks,
   type ToolContext,
   taskDraftOf,
   time,
@@ -323,10 +325,15 @@ export const TASK_TOOLS = [
       const subtasks = (
         await context.data.listTasks(context.workspaceId)
       ).filter((other) => other.parentId === task.id);
+      const links = await linksTo(context, "task", [
+        task.id,
+        ...subtasks.map((subtask) => subtask.id),
+      ]);
       await context.data.deleteTask(taskId);
       context.onUndo?.(async () => {
         await recreateTask(context, task);
         for (const subtask of subtasks) await recreateTask(context, subtask);
+        await restoreLinks(context, links);
       });
       return { deleted: true, title: task.title };
     },
@@ -536,6 +543,7 @@ export const TASK_TOOLS = [
     async run({ id: examId }, context) {
       const exam = await findExam(context, examId);
       const linked = await linkedTaskIds(context, (task) => task.examId);
+      const links = await linksTo(context, "exam", [exam.id]);
       await context.data.deleteExam(examId);
       context.onUndo?.(async () => {
         await context.data.createExam({
@@ -544,6 +552,7 @@ export const TASK_TOOLS = [
           ...examDraftOf(exam),
         });
         await relink(context, linked.get(exam.id), { examId: exam.id });
+        await restoreLinks(context, links);
       });
       return { deleted: true, subject: exam.subject };
     },

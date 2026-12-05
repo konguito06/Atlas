@@ -2,6 +2,7 @@ import type { AtlasDocument } from "./document";
 import type { EventsData } from "./events";
 import type { ExamsData } from "./exams";
 import type { DocumentType, FoldersData } from "./library";
+import type { LinksData } from "./links";
 import type { TasksData } from "./tasks";
 import type { TimetablesData } from "./timetables";
 
@@ -47,6 +48,7 @@ export interface AtlasData
     ExamsData,
     EventsData,
     FoldersData,
+    LinksData,
     TimetablesData {
   listWorkspaces(): Promise<Workspace[]>;
   /** Newest first. Documents in the trash are left out. */

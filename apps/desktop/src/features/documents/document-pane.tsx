@@ -15,7 +15,9 @@ import { ChevronLeft, Star } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import type { Destination } from "@/features/workspace/destination";
 import { cn } from "@/lib/utils";
+import { DocumentLinks } from "./document-links";
 import { DocumentEditor } from "./editor/document-editor";
 
 const editedAtFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
@@ -30,6 +32,7 @@ export function DocumentPane({
   document,
   folders,
   onBack,
+  onGo,
 }: {
   data: AtlasData;
   workspaceId: string;
@@ -38,6 +41,8 @@ export function DocumentPane({
   folders: Folder[];
   /** Returns to the library. */
   onBack: () => void;
+  /** Goes to a task, event or exam the document is linked to. */
+  onGo?: (destination: Destination) => void;
 }) {
   const rename = useRenameDocument(data, workspaceId);
   const trash = useTrashDocument(data, workspaceId);
@@ -132,6 +137,13 @@ export function DocumentPane({
       <p className="mt-3 text-sm text-muted-foreground">
         Last edited {editedAtFormat.format(new Date(document.updatedAt))}
       </p>
+
+      <DocumentLinks
+        data={data}
+        workspaceId={workspaceId}
+        documentId={document.id}
+        onGo={onGo}
+      />
 
       {error && (
         <p role="alert" className="mt-4 text-sm text-destructive">

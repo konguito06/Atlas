@@ -656,6 +656,186 @@ export function describeAtlasData(
       });
     });
 
+    describe("document links", () => {
+      const documentId = randomUUID();
+      const otherId = randomUUID();
+      const taskId = randomUUID();
+      const subtaskId = randomUUID();
+      const eventId = randomUUID();
+      const examId = randomUUID();
+      const task = {
+        notes: "",
+        priority: "none" as const,
+        dueDate: null,
+        dueTime: null,
+        projectId: null,
+        examId: null,
+        parentId: null,
+      };
+
+      beforeAll(async () => {
+        await data.createDocument({ id: documentId, workspaceId });
+        await data.createDocument({ id: otherId, workspaceId });
+        await data.createTask({
+          id: taskId,
+          workspaceId,
+          ...task,
+          title: "Essay",
+        });
+        await data.createTask({
+          id: subtaskId,
+          workspaceId,
+          ...task,
+          title: "Sources",
+          parentId: taskId,
+        });
+        await data.createEvent({
+          id: eventId,
+          workspaceId,
+          title: "Lecture",
+          date: "2026-11-20",
+          startMinute: 600,
+          endMinute: 660,
+          location: "",
+          notes: "",
+          color: "blue",
+        });
+        await data.createExam({
+          id: examId,
+          workspaceId,
+          subject: "History",
+          date: "2026-12-01",
+          time: null,
+          location: "",
+          notes: "",
+        });
+      });
+
+      const mine = async () =>
+        (await data.listDocumentLinks(workspaceId)).filter((link) =>
+          [documentId, otherId].some((id) => id === link.documentId),
+        );
+
+      test("link a document to several things, and each thing to several documents", async () => {
+        await data.linkDocument({ documentId, kind: "task", targetId: taskId });
+        await data.linkDocument({
+          documentId,
+          kind: "event",
+          targetId: eventId,
+        });
+        await data.linkDocument({ documentId, kind: "exam", targetId: examId });
+        await data.linkDocument({
+          documentId: otherId,
+          kind: "exam",
+          targetId: examId,
+        });
+        // Twice is the same as once.
+        await data.linkDocument({ documentId, kind: "task", targetId: taskId });
+
+        expect(await mine()).toEqual([
+          { documentId, kind: "task", targetId: taskId },
+          { documentId, kind: "event", targetId: eventId },
+          { documentId, kind: "exam", targetId: examId },
+          { documentId: otherId, kind: "exam", targetId: examId },
+        ]);
+      });
+
+      test("refuse a link to something that is not there", async () => {
+        await expect(
+          data.linkDocument({
+            documentId,
+            kind: "task",
+            targetId: randomUUID(),
+          }),
+        ).rejects.toThrow("Could not link the document.");
+        await expect(
+          data.linkDocument({
+            documentId: randomUUID(),
+            kind: "exam",
+            targetId: examId,
+          }),
+        ).rejects.toThrow("Could not link the document.");
+      });
+
+      test("can be removed one at a time", async () => {
+        await data.unlinkDocument({
+          documentId: otherId,
+          kind: "exam",
+          targetId: examId,
+        });
+
+        expect((await mine()).some((link) => link.documentId === otherId)).toBe(
+          false,
+        );
+      });
+
+      test("hide while the document is in the trash, and come back with it", async () => {
+        await data.trashDocument(documentId);
+        expect(await mine()).toEqual([]);
+        await expect(
+          data.linkDocument({ documentId, kind: "task", targetId: taskId }),
+        ).rejects.toThrow("Could not link the document.");
+
+        await data.restoreDocument(documentId);
+        expect(await mine()).toHaveLength(3);
+      });
+
+      test("go when what they point at is deleted, and the document stays", async () => {
+        await data.linkDocument({
+          documentId,
+          kind: "task",
+          targetId: subtaskId,
+        });
+        await data.deleteTask(taskId);
+        await data.deleteEvent(eventId);
+        expect(await mine()).toEqual([
+          { documentId, kind: "exam", targetId: examId },
+        ]);
+
+        await data.deleteExam(examId);
+        expect(await mine()).toEqual([]);
+        expect(
+          (await data.listDocuments(workspaceId)).map(
+            (document) => document.id,
+          ),
+        ).toContain(documentId);
+      });
+
+      test("go when the document is deleted for good", async () => {
+        const examAgain = randomUUID();
+        await data.createExam({
+          id: examAgain,
+          workspaceId,
+          subject: "Law",
+          date: "2026-12-02",
+          time: null,
+          location: "",
+          notes: "",
+        });
+        await data.linkDocument({
+          documentId,
+          kind: "exam",
+          targetId: examAgain,
+        });
+        await data.linkDocument({
+          documentId: otherId,
+          kind: "exam",
+          targetId: examAgain,
+        });
+        await data.trashDocument(documentId);
+        await data.deleteDocumentForever(documentId);
+        await data.trashDocument(otherId);
+        await data.emptyTrash(workspaceId);
+
+        // A document made again with the same id starts without links.
+        await data.createDocument({ id: documentId, workspaceId });
+        expect(await mine()).toEqual([]);
+        await data.trashDocument(documentId);
+        await data.deleteDocumentForever(documentId);
+        await data.deleteExam(examAgain);
+      });
+    });
+
     describe("timetables", () => {
       const timetableId = randomUUID();
       const entryId = randomUUID();

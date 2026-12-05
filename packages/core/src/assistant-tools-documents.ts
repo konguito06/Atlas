@@ -12,6 +12,7 @@ import {
   tool,
 } from "./assistant-tool";
 import { DOCUMENT_TITLE_MAX_LENGTH } from "./data";
+import { formatLocalDate } from "./dates";
 import {
   type AtlasDocument,
   countWords,
@@ -20,6 +21,12 @@ import {
 } from "./document";
 import { documentToMarkdown, markdownToDocument } from "./document-markdown";
 import { TRASH_RETENTION_DAYS, validateFolderName } from "./library";
+import {
+  type DocumentLink,
+  LINK_KINDS,
+  type LinkKind,
+  sameLink,
+} from "./links";
 
 // Tools that add, change, file and trash documents, and manage folders.
 // Contents are written as Markdown and stored only after conversion to the
@@ -59,6 +66,65 @@ function words(document: AtlasDocument): string {
   return count(countWords(documentToPlainText(document)), "word");
 }
 
+/** What each task, event and exam is called, by kind and id. */
+async function targetNames(
+  context: ToolContext,
+): Promise<Record<LinkKind, Map<string, string>>> {
+  const { data, workspaceId, today } = context;
+  const [tasks, events, exams] = await Promise.all([
+    data.listTasks(workspaceId),
+    data.listEvents(workspaceId),
+    data.listExams(workspaceId),
+  ]);
+  return {
+    task: new Map(tasks.map((task) => [task.id, task.title])),
+    event: new Map(
+      events.map((event) => [
+        event.id,
+        `${event.title} (${formatLocalDate(event.date, today)})`,
+      ]),
+    ),
+    exam: new Map(
+      exams.map((exam) => [
+        exam.id,
+        `${exam.subject} (${formatLocalDate(exam.date, today)})`,
+      ]),
+    ),
+  };
+}
+
+function linkList(
+  links: DocumentLink[],
+  names: Record<LinkKind, Map<string, string>>,
+) {
+  return links.length
+    ? links.map((link) => ({
+        kind: link.kind,
+        id: link.targetId,
+        name: names[link.kind].get(link.targetId),
+      }))
+    : undefined;
+}
+
+/** "the task “Essay”", or "the event “Lecture (Fri 20 Nov)”". */
+async function describeTarget(
+  context: ToolContext,
+  kind: LinkKind,
+  targetId: string,
+): Promise<string> {
+  const name = (await targetNames(context))[kind].get(targetId);
+  if (!name) throw new Error(`There is no ${kind} with that id.`);
+  return `the ${kind} ${quoted(name)}`;
+}
+
+const linkInput = z.object({
+  documentId: id.describe("A document id from list_documents"),
+  kind: z.enum(LINK_KINDS),
+  targetId: id.describe(
+    "The id of the task (list_tasks), event (get_schedule) or exam (list_exams)",
+  ),
+});
+
 /** A document that has only its empty first paragraph. */
 function isBlank(document: AtlasDocument): boolean {
   return documentToPlainText(document).trim() === "";
@@ -69,9 +135,10 @@ export const DOCUMENT_TOOLS = [
     name: "list_documents",
     doing: "Looking at your documents",
     description:
-      "The documents in the library, most recently edited first, with their folder and whether they are favourites, and the folders. With trash set to true, lists the documents in the trash instead.",
+      "The documents in the library, most recently edited first, with their folder, whether they are favourites, and the tasks, events and exams each is linked to; and the folders. With trash set to true, lists the documents in the trash instead.",
     input: z.object({ trash: z.boolean().default(false) }),
-    async run({ trash }, { data, workspaceId }) {
+    async run({ trash }, context) {
+      const { data, workspaceId } = context;
       const folders = await data.listFolders(workspaceId);
       const folderName = (folderId: string | null) =>
         folders.find((folder) => folder.id === folderId)?.name;
@@ -87,6 +154,8 @@ export const DOCUMENT_TOOLS = [
       const documents = [...(await data.listDocuments(workspaceId))].sort(
         (a, b) => b.updatedAt.localeCompare(a.updatedAt),
       );
+      const links = await data.listDocumentLinks(workspaceId);
+      const names = await targetNames(context);
       return {
         folders: folders.map((folder) => ({
           id: folder.id,
@@ -98,6 +167,10 @@ export const DOCUMENT_TOOLS = [
           folder: folderName(document.folderId),
           favourite: document.favorite || undefined,
           edited: document.updatedAt.slice(0, 10),
+          linkedTo: linkList(
+            links.filter((link) => link.documentId === document.id),
+            names,
+          ),
         })),
       };
     },
@@ -307,6 +380,54 @@ export const DOCUMENT_TOOLS = [
       const restored = await context.data.restoreDocument(documentId);
       context.onUndo?.(() => context.data.trashDocument(documentId));
       return { restored: true, title: restored.title };
+    },
+  }),
+
+  tool({
+    name: "link_document",
+    doing: "Linking a document",
+    description:
+      "Links a document to a task, event or exam, so it shows there. A document can be linked to several. The person is asked to allow it first.",
+    input: linkInput,
+    summary: async ({ documentId, kind, targetId }, context) =>
+      `Link ${quoted((await findDocument(context, documentId)).title)} to ${await describeTarget(
+        context,
+        kind,
+        targetId,
+      )}`,
+    async run(link, context) {
+      await findDocument(context, link.documentId);
+      await describeTarget(context, link.kind, link.targetId);
+      const before = await context.data.listDocumentLinks(context.workspaceId);
+      await context.data.linkDocument(link);
+      const existed = before.some((other) => sameLink(other, link));
+      if (!existed) {
+        context.onUndo?.(() => context.data.unlinkDocument(link));
+      }
+      return { linked: true };
+    },
+  }),
+
+  tool({
+    name: "unlink_document",
+    doing: "Unlinking a document",
+    description:
+      "Removes the link between a document and a task, event or exam. Neither is deleted. The person is asked to allow it first.",
+    input: linkInput,
+    summary: async ({ documentId, kind, targetId }, context) =>
+      `Unlink ${quoted((await findDocument(context, documentId)).title)} from ${await describeTarget(
+        context,
+        kind,
+        targetId,
+      )}`,
+    async run(link, context) {
+      const links = await context.data.listDocumentLinks(context.workspaceId);
+      if (!links.some((other) => sameLink(other, link))) {
+        throw new Error("Those two are not linked.");
+      }
+      await context.data.unlinkDocument(link);
+      context.onUndo?.(() => context.data.linkDocument(link));
+      return { unlinked: true };
     },
   }),
 

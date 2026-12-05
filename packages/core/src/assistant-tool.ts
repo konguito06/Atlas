@@ -3,6 +3,7 @@ import type { AtlasData, DocumentSummary, TrashedDocument } from "./data";
 import type { CalendarEvent, CalendarEventDraft } from "./events";
 import type { Exam, ExamDraft } from "./exams";
 import type { Folder } from "./library";
+import type { DocumentLink, LinkKind } from "./links";
 import type { Project, Task, TaskDraft } from "./tasks";
 import {
   TIMETABLE_COLORS,
@@ -199,6 +200,31 @@ export function timetableSettingsOf({
 export function entryDraftOf(entry: TimetableEntry): TimetableEntryDraft {
   const { title, day, startMinute, endMinute, location, color } = entry;
   return { title, day, startMinute, endMinute, location, color };
+}
+
+/** The document links of the given tasks, events or exams. */
+export async function linksTo(
+  { data, workspaceId }: ToolContext,
+  kind: LinkKind,
+  targetIds: string[],
+): Promise<DocumentLink[]> {
+  const ids = new Set(targetIds);
+  return (await data.listDocumentLinks(workspaceId)).filter(
+    (link) => link.kind === kind && ids.has(link.targetId),
+  );
+}
+
+/** Puts links back, skipping any whose document has gone since. */
+export async function restoreLinks(
+  { data, workspaceId }: ToolContext,
+  links: DocumentLink[],
+): Promise<void> {
+  const documents = new Set(
+    (await data.listDocuments(workspaceId)).map((document) => document.id),
+  );
+  for (const link of links) {
+    if (documents.has(link.documentId)) await data.linkDocument(link);
+  }
 }
 
 /** Adds a deleted task back with its id, status included. */

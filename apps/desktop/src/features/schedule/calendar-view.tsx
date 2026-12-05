@@ -41,6 +41,7 @@ export function CalendarView({
   workspaceId,
   initialDate,
   initialEventId,
+  onOpenDocument,
 }: {
   data: AtlasData;
   workspaceId: string;
@@ -48,6 +49,8 @@ export function CalendarView({
   initialDate?: string;
   /** An event to open straight away, when arriving from search. */
   initialEventId?: string;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
 }) {
   const now = useNow();
   const today = toLocalDate(now);
@@ -181,6 +184,7 @@ export function CalendarView({
           data={data}
           workspaceId={workspaceId}
           event={editing}
+          onOpenDocument={onOpenDocument}
           onClose={() => setEditingId(undefined)}
         />
       )}

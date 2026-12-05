@@ -34,11 +34,14 @@ export function TasksView({
   data,
   workspaceId,
   initialTaskId,
+  onOpenDocument,
 }: {
   data: AtlasData;
   workspaceId: string;
   /** A task to open straight away, when arriving from search. */
   initialTaskId?: string;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
 }) {
   const filterId = useId();
   const tasks = useTasks(data, workspaceId);
@@ -228,6 +231,7 @@ export function TasksView({
           tasks={allTasks}
           projects={allProjects}
           exams={exams.data ?? []}
+          onOpenDocument={onOpenDocument}
           onClose={() => setOpenTaskId(undefined)}
         />
       )}

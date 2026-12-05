@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { cn } from "@/lib/utils";
 
 interface ExamDialogProps {
@@ -37,6 +38,8 @@ interface ExamDialogProps {
   exam?: Exam;
   /** Every task, to find the ones linked to this exam. */
   tasks: Task[];
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
   onClose: () => void;
 }
 
@@ -50,6 +53,7 @@ export function ExamDialog({
   workspaceId,
   exam,
   tasks,
+  onOpenDocument,
   onClose,
 }: ExamDialogProps) {
   const ids = {
@@ -256,6 +260,16 @@ export function ExamDialog({
                 </Button>
               </div>
             </div>
+          )}
+
+          {exam && (
+            <LinkedDocuments
+              data={data}
+              workspaceId={workspaceId}
+              kind="exam"
+              targetId={exam.id}
+              onOpenDocument={onOpenDocument}
+            />
           )}
 
           {message && (

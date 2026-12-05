@@ -21,11 +21,14 @@ export function ExamsView({
   data,
   workspaceId,
   initialExamId,
+  onOpenDocument,
 }: {
   data: AtlasData;
   workspaceId: string;
   /** An exam to open straight away, when arriving from search. */
   initialExamId?: string;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
 }) {
   const exams = useExams(data, workspaceId);
   const tasks = useTasks(data, workspaceId);
@@ -127,6 +130,7 @@ export function ExamsView({
           workspaceId={workspaceId}
           exam={openExam}
           tasks={tasks.data ?? []}
+          onOpenDocument={onOpenDocument}
           onClose={() => setOpen(undefined)}
         />
       )}

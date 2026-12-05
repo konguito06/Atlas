@@ -20,6 +20,7 @@ export function ScheduleView({
   initialArea = "calendar",
   initialDate,
   initialEventId,
+  onOpenDocument,
 }: {
   data: AtlasData;
   workspaceId: string;
@@ -28,6 +29,8 @@ export function ScheduleView({
   /** A date to show, and an event to open, when arriving from search. */
   initialDate?: string;
   initialEventId?: string;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
 }) {
   const [area, setArea] = useState(initialArea);
 
@@ -47,6 +50,7 @@ export function ScheduleView({
           workspaceId={workspaceId}
           initialDate={initialDate}
           initialEventId={initialEventId}
+          onOpenDocument={onOpenDocument}
         />
       )}
       {area === "timetable" && (

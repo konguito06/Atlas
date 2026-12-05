@@ -4,6 +4,7 @@ import {
   type AtlasData,
   type CalendarEvent,
   createEmptyDocument,
+  type DocumentLink,
   type DocumentSummary,
   documentToPlainText,
   type Exam,
@@ -40,6 +41,7 @@ interface FakeSeed {
   documents?: DocumentSummary[];
   /** Documents already in the trash. */
   trash?: TrashedDocument[];
+  links?: DocumentLink[];
   folders?: Folder[];
   /** Stored content by document id; anything missing is an empty document. */
   contents?: Record<string, unknown>;
@@ -125,6 +127,10 @@ export function examNamed(
 export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let documents = [...(seed.documents ?? [])];
   let trash = [...(seed.trash ?? [])];
+  let links = [...(seed.links ?? [])];
+  const unlinkWhere = (gone: (link: DocumentLink) => boolean) => {
+    links = links.filter((link) => !gone(link));
+  };
   let folders = [...(seed.folders ?? [])];
   const contents: Record<string, unknown> = { ...seed.contents };
   let tasks = [...(seed.tasks ?? [])];
@@ -236,11 +242,48 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       }
       trash = trash.filter((document) => document.id !== id);
       delete contents[id];
+      unlinkWhere((link) => link.documentId === id);
     },
     emptyTrash: async (_workspaceId, { deletedBefore } = {}) => {
-      trash = deletedBefore
+      const kept = deletedBefore
         ? trash.filter((document) => document.deletedAt >= deletedBefore)
         : [];
+      const gone = new Set(
+        trash.filter((document) => !kept.includes(document)).map((d) => d.id),
+      );
+      trash = kept;
+      unlinkWhere((link) => gone.has(link.documentId));
+    },
+    listDocumentLinks: async () =>
+      links.filter((link) =>
+        documents.some((document) => document.id === link.documentId),
+      ),
+    linkDocument: async (link) => {
+      const target = { task: tasks, event: events, exam: exams }[link.kind];
+      if (
+        !documents.some((document) => document.id === link.documentId) ||
+        !target.some((item) => item.id === link.targetId)
+      ) {
+        throw new Error("Could not link the document.");
+      }
+      if (
+        !links.some(
+          (other) =>
+            other.documentId === link.documentId &&
+            other.kind === link.kind &&
+            other.targetId === link.targetId,
+        )
+      ) {
+        links = [...links, link];
+      }
+    },
+    unlinkDocument: async (link) => {
+      unlinkWhere(
+        (other) =>
+          other.documentId === link.documentId &&
+          other.kind === link.kind &&
+          other.targetId === link.targetId,
+      );
     },
 
     listTasks: async () => tasks,
@@ -286,7 +329,13 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       return saved;
     },
     deleteTask: async (id) => {
-      tasks = tasks.filter((task) => task.id !== id && task.parentId !== id);
+      const gone = new Set(
+        tasks
+          .filter((task) => task.id === id || task.parentId === id)
+          .map((task) => task.id),
+      );
+      tasks = tasks.filter((task) => !gone.has(task.id));
+      unlinkWhere((link) => link.kind === "task" && gone.has(link.targetId));
     },
     listEvents: async () => events,
     createEvent: async ({ id, workspaceId: _workspaceId, ...draft }) => {
@@ -308,6 +357,7 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     },
     deleteEvent: async (id) => {
       events = events.filter((event) => event.id !== id);
+      unlinkWhere((link) => link.kind === "event" && link.targetId === id);
     },
     listExams: async () => exams,
     createExam: async ({ id, workspaceId: _workspaceId, ...draft }) => {
@@ -329,6 +379,7 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     },
     deleteExam: async (id) => {
       exams = exams.filter((exam) => exam.id !== id);
+      unlinkWhere((link) => link.kind === "exam" && link.targetId === id);
       tasks = tasks.map((task) =>
         task.examId === id ? { ...task, examId: null } : task,
       );

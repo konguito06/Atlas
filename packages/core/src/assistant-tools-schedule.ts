@@ -11,8 +11,10 @@ import {
   findEvent,
   findTimetable,
   id,
+  linksTo,
   minutesOf,
   quoted,
+  restoreLinks,
   time,
   timetableSettingsOf,
   tool,
@@ -186,6 +188,7 @@ export const SCHEDULE_TOOLS = [
     },
     async run({ id: eventId }, context) {
       const event = await findEvent(context, eventId);
+      const links = await linksTo(context, "event", [event.id]);
       await context.data.deleteEvent(eventId);
       context.onUndo?.(async () => {
         await context.data.createEvent({
@@ -193,6 +196,7 @@ export const SCHEDULE_TOOLS = [
           workspaceId: context.workspaceId,
           ...eventDraftOf(event),
         });
+        await restoreLinks(context, links);
       });
       return { deleted: true, title: event.title };
     },

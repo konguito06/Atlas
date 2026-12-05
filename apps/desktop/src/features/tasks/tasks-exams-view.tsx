@@ -19,6 +19,7 @@ export function TasksExamsView({
   initialArea,
   initialTaskId,
   initialExamId,
+  onOpenDocument,
 }: {
   data: AtlasData;
   workspaceId: string;
@@ -27,6 +28,8 @@ export function TasksExamsView({
   /** A task or an exam to open straight away, when arriving from search. */
   initialTaskId?: string;
   initialExamId?: string;
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
 }) {
   const [area, setArea] = useState<TasksArea>(
     initialArea ?? (initialExamId ? "exams" : "tasks"),
@@ -47,6 +50,7 @@ export function TasksExamsView({
           data={data}
           workspaceId={workspaceId}
           initialTaskId={initialTaskId}
+          onOpenDocument={onOpenDocument}
         />
       )}
       {area === "exams" && (
@@ -54,6 +58,7 @@ export function TasksExamsView({
           data={data}
           workspaceId={workspaceId}
           initialExamId={initialExamId}
+          onOpenDocument={onOpenDocument}
         />
       )}
       {area === "deadlines" && (

@@ -593,6 +593,9 @@ describe("undo", () => {
       trash: byId(await data.listTrash(workspaceId)).map((document) =>
         strip(document, "updatedAt", "createdAt", "deletedAt"),
       ),
+      links: (await data.listDocumentLinks(workspaceId))
+        .map((link) => `${link.documentId} ${link.kind} ${link.targetId}`)
+        .sort(),
     };
   }
 
@@ -662,7 +665,16 @@ describe("undo", () => {
       markdownToDocument("# Lisbon\n\n- Ferry"),
     );
     await data.createDocument({ id: "d2", workspaceId });
+    await data.linkDocument({ documentId: "d2", kind: "task", targetId: "t1" });
     await data.trashDocument("d2");
+    await data.linkDocument({ documentId: "d1", kind: "task", targetId: "t1" });
+    await data.linkDocument({ documentId: "d1", kind: "task", targetId: "t2" });
+    await data.linkDocument({
+      documentId: "d1",
+      kind: "event",
+      targetId: "e1",
+    });
+    await data.linkDocument({ documentId: "d1", kind: "exam", targetId: "x1" });
   });
 
   const changes: Array<[name: string, input: object]> = [
@@ -717,6 +729,8 @@ describe("undo", () => {
     ["update_document", { id: "d1", folderId: "f2" }],
     ["trash_document", { id: "d1" }],
     ["restore_document", { id: "d2" }],
+    ["link_document", { documentId: "d1", kind: "task", targetId: "t3" }],
+    ["unlink_document", { documentId: "d1", kind: "exam", targetId: "x1" }],
     ["create_folder", { name: "Home" }],
     ["rename_folder", { id: "f1", name: "Travel" }],
     ["delete_folder", { id: "f1" }],
@@ -746,5 +760,62 @@ describe("undo", () => {
 
     await undo?.();
     expect(await snapshot()).toEqual(before);
+  });
+});
+
+describe("links", () => {
+  beforeEach(async () => {
+    await data.createDocument({ id: "d1", workspaceId });
+    await data.renameDocument("d1", "Reading");
+    await data.createEvent({
+      id: "e1",
+      workspaceId,
+      title: "Lecture",
+      date: "2026-11-20",
+      startMinute: null,
+      endMinute: null,
+      location: "",
+      notes: "",
+      color: "blue",
+    });
+  });
+
+  test("a document is linked after naming both sides, and listed with its links", async () => {
+    const { said } = await use("link_document", {
+      documentId: "d1",
+      kind: "event",
+      targetId: "e1",
+    });
+
+    expect(said).toBe(
+      `Link “Reading” to the event “Lecture (${day("2026-11-20")})”`,
+    );
+    expect(await run("list_documents", {})).toMatchObject({
+      documents: [
+        {
+          id: "d1",
+          linkedTo: [
+            { kind: "event", id: "e1", name: `Lecture (${day("2026-11-20")})` },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("linking to something that is not there, or unlinking what is not linked, fails", async () => {
+    await expect(
+      summary("link_document", {
+        documentId: "d1",
+        kind: "exam",
+        targetId: "e1",
+      }),
+    ).rejects.toThrow("There is no exam with that id.");
+    await expect(
+      run("unlink_document", {
+        documentId: "d1",
+        kind: "event",
+        targetId: "e1",
+      }),
+    ).rejects.toThrow("Those two are not linked.");
   });
 });

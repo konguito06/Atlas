@@ -7,6 +7,7 @@ import {
 import type { CalendarEvent } from "../events";
 import type { Exam } from "../exams";
 import type { DocumentType, Folder } from "../library";
+import type { DocumentLink, LinkKind } from "../links";
 import type {
   Project,
   ProjectColor,
@@ -410,11 +411,23 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       );
       // Only what is already in the trash can be deleted for good.
       if (!row) throw new Error(message);
+      // Links first, so none is left pointing at a missing document.
+      await write(message, "DELETE FROM document_links WHERE document_id = ?", [
+        id,
+      ]);
       await write(message, "DELETE FROM documents WHERE id = ?", [id]);
     },
 
     async emptyTrash(_workspaceId, options = {}) {
       const message = "Could not empty the trash.";
+      const trashed = options.deletedBefore
+        ? "deleted_at IS NOT NULL AND deleted_at < ?"
+        : "deleted_at IS NOT NULL";
+      await write(
+        message,
+        `DELETE FROM document_links WHERE document_id IN (SELECT id FROM documents WHERE ${trashed})`,
+        options.deletedBefore ? [options.deletedBefore] : [],
+      );
       if (options.deletedBefore) {
         await write(
           message,
@@ -428,6 +441,48 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           [],
         );
       }
+    },
+
+    async listDocumentLinks() {
+      const rows = await db.select<{
+        document_id: string;
+        kind: string;
+        target_id: string;
+      }>(
+        "SELECT l.document_id, l.kind, l.target_id FROM document_links l JOIN documents d ON d.id = l.document_id WHERE d.deleted_at IS NULL ORDER BY l.rowid",
+      );
+      return rows.map((row) => ({
+        documentId: row.document_id,
+        kind: row.kind as LinkKind,
+        targetId: row.target_id,
+      }));
+    },
+
+    async linkDocument(link: DocumentLink) {
+      const message = "Could not link the document.";
+      const [document] = await db.select<{ id: string }>(
+        "SELECT id FROM documents WHERE id = ? AND deleted_at IS NULL",
+        [link.documentId],
+      );
+      if (!document) throw new Error(message);
+      const table = { task: "tasks", event: "events", exam: "exams" }[
+        link.kind
+      ];
+      if (!table) throw new Error(message);
+      await one(message, table, "id", link.targetId);
+      await write(
+        message,
+        "INSERT OR IGNORE INTO document_links (document_id, kind, target_id, created_at) VALUES (?, ?, ?, ?)",
+        [link.documentId, link.kind, link.targetId, now()],
+      );
+    },
+
+    async unlinkDocument(link: DocumentLink) {
+      await write(
+        "Could not remove the link.",
+        "DELETE FROM document_links WHERE document_id = ? AND kind = ? AND target_id = ?",
+        [link.documentId, link.kind, link.targetId],
+      );
     },
 
     async listDocumentTexts() {
@@ -556,7 +611,13 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
 
     async deleteTask(id) {
       const message = "Could not delete the task.";
-      // Subtasks first: if the second step fails, nothing is left orphaned.
+      // Links and subtasks first: if a later step fails, nothing is left
+      // pointing at a missing task.
+      await write(
+        message,
+        "DELETE FROM document_links WHERE kind = 'task' AND (target_id = ? OR target_id IN (SELECT id FROM tasks WHERE parent_id = ?))",
+        [id, id],
+      );
       await write(message, "DELETE FROM tasks WHERE parent_id = ?", [id]);
       await write(message, "DELETE FROM tasks WHERE id = ?", [id]);
     },
@@ -611,11 +672,13 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
     },
 
     async deleteEvent(id) {
+      const message = "Could not delete the event.";
       await write(
-        "Could not delete the event.",
-        "DELETE FROM events WHERE id = ?",
+        message,
+        "DELETE FROM document_links WHERE kind = 'event' AND target_id = ?",
         [id],
       );
+      await write(message, "DELETE FROM events WHERE id = ?", [id]);
     },
 
     async listExams() {
@@ -665,7 +728,13 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
 
     async deleteExam(id) {
       const message = "Could not delete the exam.";
-      // Unlink its tasks first, so none is left pointing at a missing exam.
+      // Unlink its tasks and documents first, so nothing is left pointing at
+      // a missing exam.
+      await write(
+        message,
+        "DELETE FROM document_links WHERE kind = 'exam' AND target_id = ?",
+        [id],
+      );
       await write(
         message,
         "UPDATE tasks SET exam_id = NULL WHERE exam_id = ?",

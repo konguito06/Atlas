@@ -170,6 +170,18 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE documents ADD COLUMN deleted_at TEXT;
   `,
+  // Links from documents to the tasks, events and exams they are for.
+  `
+  CREATE TABLE document_links (
+    document_id TEXT NOT NULL REFERENCES documents (id),
+    kind TEXT NOT NULL CHECK (kind IN ('task', 'event', 'exam')),
+    target_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (document_id, kind, target_id)
+  );
+
+  CREATE INDEX document_links_target ON document_links (kind, target_id);
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

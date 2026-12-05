@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { cn } from "@/lib/utils";
 
 interface TaskDialogProps {
@@ -42,6 +43,8 @@ interface TaskDialogProps {
   projects: Project[];
   /** Exams the task can be linked to. The link is always optional. */
   exams: Exam[];
+  /** Opens a linked document in Documents. */
+  onOpenDocument?: (documentId: string) => void;
   onClose: () => void;
 }
 
@@ -56,6 +59,7 @@ export function TaskDialog({
   tasks,
   projects,
   exams,
+  onOpenDocument,
   onClose,
 }: TaskDialogProps) {
   const ids = {
@@ -317,6 +321,14 @@ export function TaskDialog({
               </Button>
             </div>
           </div>
+
+          <LinkedDocuments
+            data={data}
+            workspaceId={workspaceId}
+            kind="task"
+            targetId={task.id}
+            onOpenDocument={onOpenDocument}
+          />
 
           {message && (
             <p role="alert" className="text-sm text-destructive">
