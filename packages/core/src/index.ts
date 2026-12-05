@@ -8,6 +8,7 @@ export * from "./auth";
 export * from "./data";
 export * from "./dates";
 export * from "./document";
+export * from "./document-markdown";
 export * from "./events";
 export * from "./exams";
 export * from "./library";
