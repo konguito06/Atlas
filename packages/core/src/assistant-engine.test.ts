@@ -7,6 +7,7 @@ import {
   type ToolCall,
   type ToolSpec,
 } from "./assistant-engine";
+import { ASSISTANT_TOOLS } from "./assistant-tools";
 import type { AtlasData } from "./data";
 import { createLocalAtlasData, LOCAL_WORKSPACE } from "./local/local-data";
 import { migrate } from "./local/migrations";
@@ -92,22 +93,35 @@ test("tells the model the date, and offers it every tool with a schema", async (
   expect(requests[0]?.system).toMatch(
     /Today is Friday,? 13 November 2026 \(2026-11-13\), and the time is 11:30\./,
   );
-  expect(requests[0]?.tools.map((tool) => tool.name)).toEqual([
-    "get_schedule",
-    "list_tasks",
-    "list_exams",
-    "search_workspace",
-    "read_document",
-    "create_task",
-    "create_event",
-    "complete_task",
-    "update_task",
-    "create_exam",
-  ]);
+  expect(requests[0]?.tools.map((tool) => tool.name)).toEqual(
+    ASSISTANT_TOOLS.map((tool) => tool.name),
+  );
+  for (const tool of requests[0]?.tools ?? []) {
+    expect(tool.parameters).toMatchObject({ type: "object" });
+  }
   expect(requests[0]?.tools[0]?.parameters).toMatchObject({
     type: "object",
     required: ["from", "to"],
   });
+});
+
+test("every tool that can change something asks the person first", () => {
+  const reads = ASSISTANT_TOOLS.filter((tool) => !tool.summary).map(
+    (tool) => tool.name,
+  );
+  expect(reads).toEqual([
+    "get_schedule",
+    "list_tasks",
+    "list_exams",
+    "search_workspace",
+    "list_projects",
+    "list_timetables",
+    "list_documents",
+    "read_document",
+  ]);
+  expect(new Set(ASSISTANT_TOOLS.map((tool) => tool.name)).size).toBe(
+    ASSISTANT_TOOLS.length,
+  );
 });
 
 test("runs the tool the model asks for and hands the result back", async () => {
@@ -145,13 +159,16 @@ test("runs the tool the model asks for and hands the result back", async () => {
         timed: [
           {
             kind: "event",
+            id: "e1",
             title: "Dentist",
             start: "10:00",
             end: "10:45",
             location: "Clinic",
           },
         ],
-        allDay: [{ kind: "exam", title: "Algorithms", time: "14:00" }],
+        allDay: [
+          { kind: "exam", id: "x1", title: "Algorithms", time: "14:00" },
+        ],
       },
     ],
   ]);

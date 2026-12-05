@@ -1,0 +1,390 @@
+import { z } from "zod";
+import {
+  changesSomething,
+  color,
+  count,
+  date,
+  endTime,
+  findEntry,
+  findEvent,
+  findTimetable,
+  id,
+  minutesOf,
+  quoted,
+  time,
+  tool,
+} from "./assistant-tool";
+import { formatLocalDate } from "./dates";
+import { validateEvent } from "./events";
+import {
+  minutesToTime,
+  validateTimetable,
+  validateTimetableEntry,
+  WEEKDAYS,
+  type Weekday,
+  weekdayName,
+} from "./timetables";
+
+// Tools that add, change and delete calendar events, timetables and the
+// classes in a timetable.
+
+const weekday = z
+  .union(WEEKDAYS.map((day) => z.literal(day)))
+  .describe("1 is Monday, 7 is Sunday");
+
+function span(start: number | null, end: number | null): string {
+  return start === null || end === null
+    ? "all day"
+    : `${minutesToTime(start)} to ${minutesToTime(end)}`;
+}
+
+function dayNames(days: Weekday[]): string {
+  return [...days]
+    .sort((a, b) => a - b)
+    .map((day) => weekdayName(day, "short"))
+    .join(", ");
+}
+
+export const SCHEDULE_TOOLS = [
+  tool({
+    name: "create_event",
+    doing: "Adding an event",
+    description:
+      "Adds an event to the calendar on one date, with a start and end time or for the whole day. The person is asked to allow it first, so only call it when they asked for something to be scheduled.",
+    input: z.object({
+      title: z.string().min(1).max(100),
+      date,
+      startTime: time.optional(),
+      endTime: endTime.optional(),
+      location: z.string().max(100).optional(),
+      notes: z.string().max(5000).optional(),
+      color: color.optional(),
+    }),
+    summary: ({ title, date: on, startTime, endTime: end }, { today }) =>
+      `Add the event ${quoted(title)} on ${formatLocalDate(on, today)}, ${
+        startTime && end ? `${startTime} to ${end}` : "all day"
+      }`,
+    async run(input, context) {
+      const checked = validateEvent({
+        title: input.title,
+        date: input.date,
+        startMinute: input.startTime ? minutesOf(input.startTime) : null,
+        endMinute: input.endTime ? minutesOf(input.endTime) : null,
+        location: input.location ?? "",
+        notes: input.notes ?? "",
+        color: input.color ?? "blue",
+      });
+      if (!checked.ok) throw new Error(checked.message);
+      const created = await context.data.createEvent({
+        id: crypto.randomUUID(),
+        workspaceId: context.workspaceId,
+        ...checked.value,
+      });
+      return { added: true, id: created.id, title: created.title };
+    },
+  }),
+
+  tool({
+    name: "update_event",
+    doing: "Updating an event",
+    description:
+      "Changes an event, by the id that get_schedule or search_workspace returned: title, date, times, place, notes or colour. To make it last all day, set allDay to true; to give an all-day event times, pass both startTime and endTime. Pass only what changes. The person is asked to allow it first.",
+    input: z
+      .object({
+        id,
+        title: z.string().min(1).max(100).optional(),
+        date: date.optional(),
+        startTime: time.optional(),
+        endTime: endTime.optional(),
+        allDay: z.literal(true).optional(),
+        location: z.string().max(100).optional(),
+        notes: z.string().max(5000).optional(),
+        color: color.optional(),
+      })
+      .refine(changesSomething, { message: "Say what to change." })
+      .refine(
+        (change) => !(change.allDay && (change.startTime || change.endTime)),
+        {
+          message: "An all-day event has no times.",
+        },
+      ),
+    summary: async (change, context) => {
+      const event = await findEvent(context, change.id);
+      const parts = [
+        change.title !== undefined && `rename it to ${quoted(change.title)}`,
+        change.date !== undefined &&
+          `move it to ${formatLocalDate(change.date, context.today)}`,
+        change.allDay && "make it all day",
+        (change.startTime !== undefined || change.endTime !== undefined) &&
+          `make it ${change.startTime ?? minutesToTime(event.startMinute ?? 0)} to ${
+            change.endTime ?? minutesToTime(event.endMinute ?? 0)
+          }`,
+        change.location !== undefined &&
+          (change.location.trim()
+            ? `set the place to ${quoted(change.location)}`
+            : "remove the place"),
+        change.notes !== undefined &&
+          (change.notes.trim() ? "replace its notes" : "clear its notes"),
+        change.color !== undefined && `make it ${change.color}`,
+      ].filter(Boolean);
+      return `Change the event ${quoted(event.title)} on ${formatLocalDate(
+        event.date,
+        context.today,
+      )}: ${parts.join(", ")}`;
+    },
+    async run({ id: eventId, ...change }, context) {
+      const event = await findEvent(context, eventId);
+      const startMinute = change.allDay
+        ? null
+        : change.startTime
+          ? minutesOf(change.startTime)
+          : event.startMinute;
+      const endMinute = change.allDay
+        ? null
+        : change.endTime
+          ? minutesOf(change.endTime)
+          : event.endMinute;
+      const checked = validateEvent({
+        title: change.title ?? event.title,
+        date: change.date ?? event.date,
+        startMinute,
+        endMinute,
+        location: change.location ?? event.location,
+        notes: change.notes ?? event.notes,
+        color: change.color ?? event.color,
+      });
+      if (!checked.ok) throw new Error(checked.message);
+      const saved = await context.data.updateEvent(eventId, checked.value);
+      return {
+        saved: true,
+        title: saved.title,
+        date: saved.date,
+        time: span(saved.startMinute, saved.endMinute),
+      };
+    },
+  }),
+
+  tool({
+    name: "delete_event",
+    doing: "Deleting an event",
+    description:
+      "Deletes an event for good, by the id that get_schedule or search_workspace returned. The person is asked to allow it first.",
+    input: z.object({ id }),
+    summary: async ({ id: eventId }, context) => {
+      const event = await findEvent(context, eventId);
+      return `Delete the event ${quoted(event.title)} on ${formatLocalDate(
+        event.date,
+        context.today,
+      )}, ${span(event.startMinute, event.endMinute)}. This can't be undone.`;
+    },
+    async run({ id: eventId }, context) {
+      const event = await findEvent(context, eventId);
+      await context.data.deleteEvent(eventId);
+      return { deleted: true, title: event.title };
+    },
+  }),
+
+  tool({
+    name: "create_timetable",
+    doing: "Adding a timetable",
+    description:
+      "Adds a weekly timetable, such as a semester's classes, with the weekdays and hours it shows. Classes are added to it with create_timetable_class. The person is asked to allow it first.",
+    input: z.object({
+      name: z.string().min(1).max(100),
+      days: z.array(weekday).min(1).default([1, 2, 3, 4, 5]),
+      startHour: z.number().int().min(0).max(23).default(8),
+      endHour: z.number().int().min(1).max(24).default(20),
+    }),
+    summary: ({ name, days, startHour, endHour }) =>
+      `Add the timetable ${quoted(name)} (${dayNames(days)}, ${startHour}:00 to ${endHour}:00)`,
+    async run(input, context) {
+      const checked = validateTimetable(input);
+      if (!checked.ok) throw new Error(checked.message);
+      const created = await context.data.createTimetable({
+        id: crypto.randomUUID(),
+        workspaceId: context.workspaceId,
+        ...checked.value,
+      });
+      return { added: true, id: created.id, name: created.name };
+    },
+  }),
+
+  tool({
+    name: "update_timetable",
+    doing: "Updating a timetable",
+    description:
+      "Renames a timetable or changes the weekdays and hours it shows, by the id that list_timetables returned. Pass only what changes. The person is asked to allow it first.",
+    input: z
+      .object({
+        id,
+        name: z.string().min(1).max(100).optional(),
+        days: z.array(weekday).min(1).optional(),
+        startHour: z.number().int().min(0).max(23).optional(),
+        endHour: z.number().int().min(1).max(24).optional(),
+      })
+      .refine(changesSomething, { message: "Say what to change." }),
+    summary: async (change, context) => {
+      const timetable = await findTimetable(context, change.id);
+      const parts = [
+        change.name !== undefined && `rename it to ${quoted(change.name)}`,
+        change.days !== undefined && `show ${dayNames(change.days)}`,
+        (change.startHour !== undefined || change.endHour !== undefined) &&
+          `cover ${change.startHour ?? timetable.startHour}:00 to ${
+            change.endHour ?? timetable.endHour
+          }:00`,
+      ].filter(Boolean);
+      return `Change the timetable ${quoted(timetable.name)}: ${parts.join(", ")}`;
+    },
+    async run({ id: timetableId, ...change }, context) {
+      const timetable = await findTimetable(context, timetableId);
+      const checked = validateTimetable({
+        name: change.name ?? timetable.name,
+        days: change.days ?? timetable.days,
+        startHour: change.startHour ?? timetable.startHour,
+        endHour: change.endHour ?? timetable.endHour,
+      });
+      if (!checked.ok) throw new Error(checked.message);
+      const saved = await context.data.updateTimetable(
+        timetableId,
+        checked.value,
+      );
+      return { saved: true, name: saved.name };
+    },
+  }),
+
+  tool({
+    name: "delete_timetable",
+    doing: "Deleting a timetable",
+    description:
+      "Deletes a timetable for good, with all its classes, by the id that list_timetables returned. The person is asked to allow it first.",
+    input: z.object({ id }),
+    summary: async ({ id: timetableId }, context) => {
+      const timetable = await findTimetable(context, timetableId);
+      const classes = (await context.data.listTimetableEntries(timetableId))
+        .length;
+      return `Delete the timetable ${quoted(timetable.name)}${
+        classes ? ` and its ${count(classes, "class", "classes")}` : ""
+      }. This can't be undone.`;
+    },
+    async run({ id: timetableId }, context) {
+      const timetable = await findTimetable(context, timetableId);
+      await context.data.deleteTimetable(timetableId);
+      return { deleted: true, name: timetable.name };
+    },
+  }),
+
+  tool({
+    name: "create_timetable_class",
+    doing: "Adding a class",
+    description:
+      "Adds a class that repeats every week to a timetable, by the timetable id that list_timetables returned. The person is asked to allow it first.",
+    input: z.object({
+      timetableId: id,
+      title: z.string().min(1).max(100),
+      day: weekday,
+      startTime: time,
+      endTime,
+      location: z.string().max(100).optional(),
+      color: color.optional(),
+    }),
+    summary: async (input, context) => {
+      const timetable = await findTimetable(context, input.timetableId);
+      return `Add ${quoted(input.title)} to ${quoted(timetable.name)}, every ${weekdayName(
+        input.day,
+      )} ${input.startTime} to ${input.endTime}`;
+    },
+    async run(input, context) {
+      await findTimetable(context, input.timetableId);
+      const checked = validateTimetableEntry({
+        title: input.title,
+        day: input.day,
+        startMinute: minutesOf(input.startTime),
+        endMinute: minutesOf(input.endTime),
+        location: input.location ?? "",
+        color: input.color ?? "blue",
+      });
+      if (!checked.ok) throw new Error(checked.message);
+      const created = await context.data.createTimetableEntry({
+        id: crypto.randomUUID(),
+        timetableId: input.timetableId,
+        ...checked.value,
+      });
+      return { added: true, id: created.id, title: created.title };
+    },
+  }),
+
+  tool({
+    name: "update_timetable_class",
+    doing: "Updating a class",
+    description:
+      "Changes a weekly class, by the id that list_timetables or get_schedule returned: title, weekday, times, place or colour. The change applies to every week. Pass only what changes. The person is asked to allow it first.",
+    input: z
+      .object({
+        id,
+        title: z.string().min(1).max(100).optional(),
+        day: weekday.optional(),
+        startTime: time.optional(),
+        endTime: endTime.optional(),
+        location: z.string().max(100).optional(),
+        color: color.optional(),
+      })
+      .refine(changesSomething, { message: "Say what to change." }),
+    summary: async (change, context) => {
+      const entry = await findEntry(context, change.id);
+      const parts = [
+        change.title !== undefined && `rename it to ${quoted(change.title)}`,
+        change.day !== undefined && `move it to ${weekdayName(change.day)}s`,
+        (change.startTime !== undefined || change.endTime !== undefined) &&
+          `make it ${change.startTime ?? minutesToTime(entry.startMinute)} to ${
+            change.endTime ?? minutesToTime(entry.endMinute)
+          }`,
+        change.location !== undefined &&
+          (change.location.trim()
+            ? `set the place to ${quoted(change.location)}`
+            : "remove the place"),
+        change.color !== undefined && `make it ${change.color}`,
+      ].filter(Boolean);
+      return `Change the class ${quoted(entry.title)} on ${weekdayName(
+        entry.day,
+      )}s: ${parts.join(", ")}`;
+    },
+    async run({ id: entryId, ...change }, context) {
+      const entry = await findEntry(context, entryId);
+      const checked = validateTimetableEntry({
+        title: change.title ?? entry.title,
+        day: change.day ?? entry.day,
+        startMinute: change.startTime
+          ? minutesOf(change.startTime)
+          : entry.startMinute,
+        endMinute: change.endTime ? minutesOf(change.endTime) : entry.endMinute,
+        location: change.location ?? entry.location,
+        color: change.color ?? entry.color,
+      });
+      if (!checked.ok) throw new Error(checked.message);
+      const saved = await context.data.updateTimetableEntry(
+        entryId,
+        checked.value,
+      );
+      return { saved: true, title: saved.title };
+    },
+  }),
+
+  tool({
+    name: "delete_timetable_class",
+    doing: "Deleting a class",
+    description:
+      "Deletes a weekly class from its timetable for good, by the id that list_timetables or get_schedule returned. It goes from every week. The person is asked to allow it first.",
+    input: z.object({ id }),
+    summary: async ({ id: entryId }, context) => {
+      const entry = await findEntry(context, entryId);
+      return `Delete the class ${quoted(entry.title)} on ${weekdayName(
+        entry.day,
+      )}s, ${span(entry.startMinute, entry.endMinute)}, from every week. This can't be undone.`;
+    },
+    async run({ id: entryId }, context) {
+      const entry = await findEntry(context, entryId);
+      await context.data.deleteTimetableEntry(entryId);
+      return { deleted: true, title: entry.title };
+    },
+  }),
+];

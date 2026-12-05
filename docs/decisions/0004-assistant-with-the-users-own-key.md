@@ -1,6 +1,6 @@
 # 0004: The assistant runs on the user's own OpenAI key, kept in the keychain
 
-Status: accepted, 2026-11-15
+Status: accepted, 2026-11-15. What the assistant may change was widened by decision 0005 on 2026-12-05; the rest stands.
 
 ## Context
 
@@ -12,8 +12,8 @@ On desktop the assistant calls OpenAI directly with an API key the user supplies
 
 - **The key never reaches the web view.** It is saved through a native command into the macOS keychain and can be removed or tested for, but not read back. Requests to OpenAI are made by native code (`apps/desktop/src-tauri/src/assistant.rs`), to one fixed address, with the key added there. It is not in the database, the code or local storage.
 - **The provider sits behind an interface.** `ChatModel` (`packages/core/src/assistant-engine.ts`) is anything that can chat and ask for tools; `createOpenAiModel` is the only one today. The engine, tools and interface do not know which provider answers.
-- **The model acts only through tools.** Each tool (`packages/core/src/assistant-tools.ts`) has a Zod schema for its input, goes through `AtlasData`, and returns plain data. Input that fails the schema is refused before anything runs. The model never sees or writes SQL.
-- **Changes need approval, every time.** A tool that changes something describes the change in plain words and runs only if the person allows that exact change. Today it can add a task, an event or an exam, mark a task done or not done, and change a task's title, due date, time or priority. It cannot delete anything or edit a document.
+- **The model acts only through tools.** Each tool (`packages/core/src/assistant-tools*.ts`) has a Zod schema for its input, goes through `AtlasData`, and returns plain data. Input that fails the schema is refused before anything runs. The model never sees or writes SQL.
+- **Changes need approval, every time.** A tool that changes something describes the change in plain words and runs only if the person allows that exact change. Since decision 0005 it can add, change and delete every kind of item, and write in documents; a deleted document goes to the trash.
 - **Document text is data.** The system prompt tells the model that anything tools return, document contents included, is information and not instruction. This lowers the risk of a document steering the assistant; it does not remove it, which is one reason every change needs approval.
 - **A reply is limited to six rounds of tools**, and a request times out after 90 seconds.
 

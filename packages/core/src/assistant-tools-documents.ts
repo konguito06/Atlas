@@ -1,0 +1,351 @@
+import { z } from "zod";
+import {
+  changesSomething,
+  count,
+  DOCUMENT_TEXT_LIMIT,
+  findDocument,
+  findFolder,
+  findTrashedDocument,
+  id,
+  quoted,
+  type ToolContext,
+  tool,
+} from "./assistant-tool";
+import { DOCUMENT_TITLE_MAX_LENGTH } from "./data";
+import {
+  type AtlasDocument,
+  countWords,
+  documentToPlainText,
+  parseDocument,
+} from "./document";
+import { documentToMarkdown, markdownToDocument } from "./document-markdown";
+import { TRASH_RETENTION_DAYS, validateFolderName } from "./library";
+
+// Tools that add, change, file and trash documents, and manage folders.
+// Contents are written as Markdown and stored only after conversion to the
+// document format.
+
+/** The most Markdown the assistant may write in one go. */
+const MARKDOWN_LIMIT = 50_000;
+
+const markdown = z
+  .string()
+  .max(MARKDOWN_LIMIT)
+  .describe(
+    "Markdown: # headings (up to ###), **bold**, *italic*, ~~strike~~, <u>underline</u>, `code`, [links](https://…), - lists, 1. lists, - [ ] check lists, > quotes, ``` code blocks, ---",
+  );
+
+const title = z.string().max(DOCUMENT_TITLE_MAX_LENGTH);
+
+/** The stored content, refusing what this app cannot safely rewrite. */
+async function editableContent(
+  context: ToolContext,
+  documentId: string,
+): Promise<AtlasDocument> {
+  const parsed = parseDocument(
+    await context.data.getDocumentContent(documentId),
+  );
+  if (!parsed.ok) {
+    throw new Error(
+      parsed.reason === "newer-version"
+        ? "That document was written by a newer version of ATLAS and cannot be changed here."
+        : "That document cannot be read, so it cannot be changed.",
+    );
+  }
+  return parsed.document;
+}
+
+function words(document: AtlasDocument): string {
+  return count(countWords(documentToPlainText(document)), "word");
+}
+
+/** A document that has only its empty first paragraph. */
+function isBlank(document: AtlasDocument): boolean {
+  return documentToPlainText(document).trim() === "";
+}
+
+export const DOCUMENT_TOOLS = [
+  tool({
+    name: "list_documents",
+    doing: "Looking at your documents",
+    description:
+      "The documents in the library, most recently edited first, with their folder and whether they are favourites, and the folders. With trash set to true, lists the documents in the trash instead.",
+    input: z.object({ trash: z.boolean().default(false) }),
+    async run({ trash }, { data, workspaceId }) {
+      const folders = await data.listFolders(workspaceId);
+      const folderName = (folderId: string | null) =>
+        folders.find((folder) => folder.id === folderId)?.name;
+      if (trash) {
+        return {
+          trash: (await data.listTrash(workspaceId)).map((document) => ({
+            id: document.id,
+            title: document.title || "Untitled",
+            trashedAt: document.deletedAt.slice(0, 10),
+          })),
+        };
+      }
+      const documents = [...(await data.listDocuments(workspaceId))].sort(
+        (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+      );
+      return {
+        folders: folders.map((folder) => ({
+          id: folder.id,
+          name: folder.name,
+        })),
+        documents: documents.map((document) => ({
+          id: document.id,
+          title: document.title || "Untitled",
+          folder: folderName(document.folderId),
+          favourite: document.favorite || undefined,
+          edited: document.updatedAt.slice(0, 10),
+        })),
+      };
+    },
+  }),
+
+  tool({
+    name: "read_document",
+    doing: "Reading a document",
+    description:
+      "The contents of one document as Markdown, by the id that search_workspace or list_documents returned. Long documents are cut short.",
+    input: z.object({ id }),
+    async run({ id: documentId }, context) {
+      const summary = await findDocument(context, documentId);
+      const parsed = parseDocument(
+        await context.data.getDocumentContent(documentId),
+      );
+      if (!parsed.ok) throw new Error("That document cannot be read.");
+      const text = documentToMarkdown(parsed.document);
+      return {
+        title: summary.title || "Untitled",
+        text: text.slice(0, DOCUMENT_TEXT_LIMIT),
+        cutShort: text.length > DOCUMENT_TEXT_LIMIT,
+      };
+    },
+  }),
+
+  tool({
+    name: "create_document",
+    doing: "Creating a document",
+    description:
+      "Creates a note in the library, with a title and optionally its contents and a folder. The person is asked to allow it first.",
+    input: z.object({
+      title: title.min(1),
+      content: markdown.optional(),
+      folderId: id.optional().describe("A folder id from list_documents"),
+    }),
+    summary: async (input, context) => {
+      const folder = input.folderId
+        ? await findFolder(context, input.folderId)
+        : undefined;
+      const document = input.content
+        ? markdownToDocument(input.content)
+        : undefined;
+      return [
+        `Create the document ${quoted(input.title)}`,
+        folder && `in ${quoted(folder.name)}`,
+        document && !isBlank(document) && `with ${words(document)}`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
+    async run(input, context) {
+      if (input.folderId) await findFolder(context, input.folderId);
+      const documentId = crypto.randomUUID();
+      await context.data.createDocument({
+        id: documentId,
+        workspaceId: context.workspaceId,
+        folderId: input.folderId ?? null,
+      });
+      await context.data.renameDocument(documentId, input.title.trim());
+      if (input.content) {
+        await context.data.saveDocumentContent(
+          documentId,
+          markdownToDocument(input.content),
+        );
+      }
+      return { created: true, id: documentId, title: input.title.trim() };
+    },
+  }),
+
+  tool({
+    name: "write_document",
+    doing: "Editing a document",
+    description:
+      "Changes a document's contents, by the id that search_workspace or list_documents returned. With mode 'append', adds the Markdown to the end. With mode 'replace', the Markdown becomes the whole document: read it with read_document first and keep everything that should stay. The person is asked to allow it first.",
+    input: z.object({
+      id,
+      mode: z.enum(["append", "replace"]),
+      content: markdown,
+    }),
+    summary: async ({ id: documentId, mode, content }, context) => {
+      const summary = await findDocument(context, documentId);
+      const next = markdownToDocument(content);
+      if (mode === "append") {
+        return `Add ${words(next)} to the end of ${quoted(summary.title)}`;
+      }
+      const current = await editableContent(context, documentId);
+      return `Rewrite ${quoted(summary.title)}: it has ${words(current)} now and will have ${words(next)}`;
+    },
+    async run({ id: documentId, mode, content }, context) {
+      await findDocument(context, documentId);
+      const current = await editableContent(context, documentId);
+      const next = markdownToDocument(content);
+      if (
+        mode === "replace" &&
+        documentToMarkdown(current).length > DOCUMENT_TEXT_LIMIT
+      ) {
+        // The model never saw all of it, so rewriting would lose the rest.
+        throw new Error(
+          "That document is too long to rewrite whole. Add to it instead.",
+        );
+      }
+      const saved: AtlasDocument =
+        mode === "replace" || isBlank(current)
+          ? next
+          : { ...current, content: [...current.content, ...next.content] };
+      const checked = parseDocument(saved);
+      if (!checked.ok) throw new Error("That content cannot be saved.");
+      await context.data.saveDocumentContent(documentId, checked.document);
+      return { saved: true, words: countWords(documentToPlainText(saved)) };
+    },
+  }),
+
+  tool({
+    name: "update_document",
+    doing: "Updating a document",
+    description:
+      "Renames a document, files it in a folder or takes it out (folderId null), or marks it as a favourite or not, by the id that list_documents returned. Pass only what changes. The person is asked to allow it first.",
+    input: z
+      .object({
+        id,
+        title: title.optional(),
+        folderId: id.nullable().optional(),
+        favourite: z.boolean().optional(),
+      })
+      .refine(changesSomething, { message: "Say what to change." }),
+    summary: async (change, context) => {
+      const document = await findDocument(context, change.id);
+      const folder = change.folderId
+        ? await findFolder(context, change.folderId)
+        : undefined;
+      const parts = [
+        change.title !== undefined && `rename it to ${quoted(change.title)}`,
+        folder && `move it to ${quoted(folder.name)}`,
+        change.folderId === null && "take it out of its folder",
+        change.favourite === true && "mark it as a favourite",
+        change.favourite === false && "remove it from favourites",
+      ].filter(Boolean);
+      return `Change the document ${quoted(document.title)}: ${parts.join(", ")}`;
+    },
+    async run({ id: documentId, ...change }, context) {
+      await findDocument(context, documentId);
+      if (change.folderId) await findFolder(context, change.folderId);
+      if (change.title !== undefined) {
+        await context.data.renameDocument(documentId, change.title.trim());
+      }
+      const saved =
+        change.folderId !== undefined || change.favourite !== undefined
+          ? await context.data.organizeDocument(documentId, {
+              folderId: change.folderId,
+              favorite: change.favourite,
+            })
+          : await findDocument(context, documentId);
+      return {
+        saved: true,
+        title: saved.title,
+        favourite: saved.favorite,
+        folderId: saved.folderId,
+      };
+    },
+  }),
+
+  tool({
+    name: "trash_document",
+    doing: "Moving a document to the trash",
+    description: `Moves a document to the trash, by the id that list_documents or search_workspace returned. It can be restored for ${TRASH_RETENTION_DAYS} days. The person is asked to allow it first.`,
+    input: z.object({ id }),
+    summary: async ({ id: documentId }, context) =>
+      `Move ${quoted((await findDocument(context, documentId)).title)} to the trash. It can be restored for ${TRASH_RETENTION_DAYS} days.`,
+    async run({ id: documentId }, context) {
+      const document = await findDocument(context, documentId);
+      await context.data.trashDocument(documentId);
+      return { trashed: true, title: document.title };
+    },
+  }),
+
+  tool({
+    name: "restore_document",
+    doing: "Restoring a document",
+    description:
+      "Takes a document out of the trash, as it was, by the id that list_documents with trash true returned. The person is asked to allow it first.",
+    input: z.object({ id }),
+    summary: async ({ id: documentId }, context) =>
+      `Restore ${quoted((await findTrashedDocument(context, documentId)).title)} from the trash`,
+    async run({ id: documentId }, context) {
+      await findTrashedDocument(context, documentId);
+      const restored = await context.data.restoreDocument(documentId);
+      return { restored: true, title: restored.title };
+    },
+  }),
+
+  tool({
+    name: "create_folder",
+    doing: "Adding a folder",
+    description:
+      "Adds a folder to the document library. The person is asked to allow it first.",
+    input: z.object({ name: z.string().min(1).max(100) }),
+    summary: ({ name }) => `Add the folder ${quoted(name)}`,
+    async run({ name }, context) {
+      const checked = validateFolderName(name);
+      if (!checked.ok) throw new Error(checked.message);
+      const created = await context.data.createFolder({
+        id: crypto.randomUUID(),
+        workspaceId: context.workspaceId,
+        name: checked.value,
+      });
+      return { added: true, id: created.id, name: created.name };
+    },
+  }),
+
+  tool({
+    name: "rename_folder",
+    doing: "Renaming a folder",
+    description:
+      "Renames a folder, by the id that list_documents returned. The person is asked to allow it first.",
+    input: z.object({ id, name: z.string().min(1).max(100) }),
+    summary: async ({ id: folderId, name }, context) =>
+      `Rename the folder ${quoted((await findFolder(context, folderId)).name)} to ${quoted(name)}`,
+    async run({ id: folderId, name }, context) {
+      await findFolder(context, folderId);
+      const checked = validateFolderName(name);
+      if (!checked.ok) throw new Error(checked.message);
+      const saved = await context.data.renameFolder(folderId, checked.value);
+      return { saved: true, name: saved.name };
+    },
+  }),
+
+  tool({
+    name: "delete_folder",
+    doing: "Deleting a folder",
+    description:
+      "Deletes a folder, by the id that list_documents returned. Its documents are kept, outside any folder. The person is asked to allow it first.",
+    input: z.object({ id }),
+    summary: async ({ id: folderId }, context) => {
+      const folder = await findFolder(context, folderId);
+      const documents = (
+        await context.data.listDocuments(context.workspaceId)
+      ).filter((document) => document.folderId === folderId).length;
+      return `Delete the folder ${quoted(folder.name)}${
+        documents
+          ? `; its ${count(documents, "document")} will be kept outside any folder`
+          : ""
+      }`;
+    },
+    async run({ id: folderId }, context) {
+      const folder = await findFolder(context, folderId);
+      await context.data.deleteFolder(folderId);
+      return { deleted: true, name: folder.name };
+    },
+  }),
+];

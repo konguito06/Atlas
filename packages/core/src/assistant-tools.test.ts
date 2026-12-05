@@ -1,0 +1,554 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import { createMemoryDatabase } from "../test-support/node-sqlite";
+import type { ToolContext } from "./assistant-tool";
+import { ASSISTANT_TOOLS } from "./assistant-tools";
+import type { AtlasData } from "./data";
+import { describeDueDate, formatLocalDate } from "./dates";
+import { documentToPlainText, parseDocument } from "./document";
+import { markdownToDocument } from "./document-markdown";
+import { createLocalAtlasData, LOCAL_WORKSPACE } from "./local/local-data";
+import { migrate } from "./local/migrations";
+
+// Each tool on its own, against a real database: what it tells the person
+// before a change, and what the change does. How the engine asks and runs
+// them is covered in assistant-engine.test.ts.
+
+const today = "2026-11-13";
+const workspaceId = LOCAL_WORKSPACE.id;
+let data: AtlasData;
+let context: ToolContext;
+
+beforeEach(async () => {
+  const database = createMemoryDatabase();
+  await migrate(database);
+  data = createLocalAtlasData(database);
+  context = { data, workspaceId, today };
+});
+
+function toolNamed(name: string) {
+  const found = ASSISTANT_TOOLS.find((tool) => tool.name === name);
+  if (!found) throw new Error(`No tool ${name}`);
+  return found;
+}
+
+/** What the person would be asked to allow. */
+async function summary(name: string, input: unknown): Promise<string> {
+  const tool = toolNamed(name);
+  const summarize = tool.summary;
+  if (!summarize) throw new Error(`${name} changes nothing`);
+  return summarize(tool.input.parse(input), context);
+}
+
+/** Runs a tool as the engine would after approval. */
+async function run(name: string, input: unknown): Promise<unknown> {
+  const tool = toolNamed(name);
+  return tool.run(tool.input.parse(input), context);
+}
+
+/** Both: the summary, then the change. */
+async function use(name: string, input: unknown) {
+  const said = await summary(name, input);
+  const result = await run(name, input);
+  return { said, result };
+}
+
+const day = (date: string) => formatLocalDate(date, today);
+
+async function addTask(id: string, title: string, extra = {}) {
+  return data.createTask({
+    id,
+    workspaceId,
+    title,
+    notes: "",
+    priority: "none",
+    dueDate: null,
+    dueTime: null,
+    projectId: null,
+    examId: null,
+    parentId: null,
+    ...extra,
+  });
+}
+
+describe("tasks and subtasks", () => {
+  beforeEach(async () => {
+    await data.createProject({
+      id: "p1",
+      workspaceId,
+      name: "Thesis",
+      color: "blue",
+    });
+    await data.createExam({
+      id: "x1",
+      workspaceId,
+      subject: "Statistics",
+      date: "2026-12-01",
+      time: null,
+      location: "",
+      notes: "",
+    });
+    await addTask("t1", "Write chapter 2");
+  });
+
+  test("a subtask is added with its project and exam, named in the summary", async () => {
+    const { said, result } = await use("create_task", {
+      title: "Find sources",
+      parentId: "t1",
+      projectId: "p1",
+      examId: "x1",
+    });
+
+    expect(said).toBe(
+      "Add the subtask “Find sources”, as a subtask of “Write chapter 2”, in the project “Thesis”, for the exam “Statistics”",
+    );
+    expect(result).toMatchObject({ added: true, title: "Find sources" });
+    const subtask = (await data.listTasks(workspaceId)).find(
+      (task) => task.title === "Find sources",
+    );
+    expect(subtask).toMatchObject({
+      parentId: "t1",
+      projectId: "p1",
+      examId: "x1",
+    });
+  });
+
+  test("subtasks do not nest", async () => {
+    await addTask("t2", "Outline", { parentId: "t1" });
+
+    await expect(
+      run("create_task", { title: "Deeper", parentId: "t2" }),
+    ).rejects.toThrow("A subtask cannot have subtasks of its own.");
+    await expect(
+      run("update_task", { id: "t1", parentId: "t2" }),
+    ).rejects.toThrow("A subtask cannot have subtasks of its own.");
+    await addTask("t3", "Other");
+    await expect(
+      run("update_task", { id: "t1", parentId: "t3" }),
+    ).rejects.toThrow("A task with subtasks cannot become a subtask.");
+  });
+
+  test("anything about a task can change, and the summary says what", async () => {
+    await data.updateTask("t1", { projectId: "p1", examId: "x1" });
+
+    const { said } = await use("update_task", {
+      id: "t1",
+      notes: "Use the new data",
+      status: "doing",
+      projectId: null,
+      examId: null,
+      dueDate: "2026-11-20",
+    });
+
+    expect(said).toBe(
+      `Change “Write chapter 2”: replace its notes, make it due ${describeDueDate(
+        "2026-11-20",
+        today,
+      )}, mark it as in progress, take it out of its project, unlink it from its exam`,
+    );
+    const [task] = await data.listTasks(workspaceId);
+    expect(task).toMatchObject({
+      notes: "Use the new data",
+      status: "doing",
+      projectId: null,
+      examId: null,
+      dueDate: "2026-11-20",
+    });
+  });
+
+  test("deleting a task says how many subtasks go with it", async () => {
+    await addTask("t2", "Outline", { parentId: "t1" });
+    await addTask("t3", "Draft", { parentId: "t1" });
+
+    const { said } = await use("delete_task", { id: "t1" });
+
+    expect(said).toBe(
+      "Delete the task “Write chapter 2” and its 2 subtasks. This can't be undone.",
+    );
+    expect(await data.listTasks(workspaceId)).toEqual([]);
+  });
+});
+
+describe("projects", () => {
+  test("are added, changed and deleted, keeping their tasks", async () => {
+    const { result } = await use("create_project", { name: "Garden" });
+    const projectId = (result as { id: string }).id;
+    await addTask("t1", "Plant tulips", { projectId });
+
+    expect(
+      await summary("update_project", {
+        id: projectId,
+        name: "Allotment",
+        color: "green",
+      }),
+    ).toBe(
+      "Change the project “Garden”: rename it to “Allotment”, make it green",
+    );
+    await run("update_project", {
+      id: projectId,
+      name: "Allotment",
+      color: "green",
+    });
+    expect(await data.listProjects(workspaceId)).toMatchObject([
+      { name: "Allotment", color: "green" },
+    ]);
+
+    expect(await summary("delete_project", { id: projectId })).toBe(
+      "Delete the project “Allotment”; its 1 task will be kept without a project",
+    );
+    await run("delete_project", { id: projectId });
+    expect(await data.listProjects(workspaceId)).toEqual([]);
+    expect((await data.listTasks(workspaceId))[0]?.projectId).toBeNull();
+  });
+});
+
+describe("exams", () => {
+  beforeEach(async () => {
+    await data.createExam({
+      id: "x1",
+      workspaceId,
+      subject: "Statistics",
+      date: "2026-12-01",
+      time: "09:00",
+      location: "Hall A",
+      notes: "",
+    });
+  });
+
+  test("can be moved and have their time removed", async () => {
+    const { said } = await use("update_exam", {
+      id: "x1",
+      date: "2026-12-03",
+      time: null,
+    });
+
+    expect(said).toBe(
+      `Change the exam “Statistics”: move it to ${day("2026-12-03")}, remove its time`,
+    );
+    expect((await data.listExams(workspaceId))[0]).toMatchObject({
+      date: "2026-12-03",
+      time: null,
+      location: "Hall A",
+    });
+  });
+
+  test("are deleted, keeping their tasks", async () => {
+    await addTask("t1", "Revise", { examId: "x1" });
+
+    const { said } = await use("delete_exam", { id: "x1" });
+
+    expect(said).toBe(
+      `Delete the exam “Statistics” on ${day("2026-12-01")}; its 1 linked task will be kept. This can't be undone.`,
+    );
+    expect(await data.listExams(workspaceId)).toEqual([]);
+    expect((await data.listTasks(workspaceId))[0]?.examId).toBeNull();
+  });
+});
+
+describe("events", () => {
+  beforeEach(async () => {
+    await data.createEvent({
+      id: "e1",
+      workspaceId,
+      title: "Dentist",
+      date: "2026-11-14",
+      startMinute: 600,
+      endMinute: 645,
+      location: "",
+      notes: "",
+      color: "rose",
+    });
+  });
+
+  test("can get new times, or last all day", async () => {
+    expect(
+      (
+        await use("update_event", {
+          id: "e1",
+          startTime: "11:00",
+          endTime: "11:30",
+        })
+      ).said,
+    ).toBe(
+      `Change the event “Dentist” on ${day("2026-11-14")}: make it 11:00 to 11:30`,
+    );
+    expect((await data.listEvents(workspaceId))[0]).toMatchObject({
+      startMinute: 660,
+      endMinute: 690,
+    });
+
+    await use("update_event", { id: "e1", allDay: true });
+    expect((await data.listEvents(workspaceId))[0]).toMatchObject({
+      startMinute: null,
+      endMinute: null,
+    });
+  });
+
+  test("an all-day event needs both times to become timed", async () => {
+    await run("update_event", { id: "e1", allDay: true });
+
+    await expect(
+      run("update_event", { id: "e1", startTime: "09:00" }),
+    ).rejects.toThrow();
+  });
+
+  test("are deleted after saying when they were", async () => {
+    const { said } = await use("delete_event", { id: "e1" });
+
+    expect(said).toBe(
+      `Delete the event “Dentist” on ${day("2026-11-14")}, 10:00 to 10:45. This can't be undone.`,
+    );
+    expect(await data.listEvents(workspaceId)).toEqual([]);
+  });
+
+  test("can run until midnight", async () => {
+    await run("create_event", {
+      title: "Party",
+      date: "2026-11-20",
+      startTime: "20:00",
+      endTime: "24:00",
+    });
+    expect(
+      (await data.listEvents(workspaceId)).find(
+        (event) => event.title === "Party",
+      ),
+    ).toMatchObject({ startMinute: 1200, endMinute: 1440 });
+  });
+});
+
+describe("timetables", () => {
+  test("are built, listed, changed and deleted with their classes", async () => {
+    const { said, result } = await use("create_timetable", { name: "Spring" });
+    expect(said).toBe(
+      "Add the timetable “Spring” (Mon, Tue, Wed, Thu, Fri, 8:00 to 20:00)",
+    );
+    const timetableId = (result as { id: string }).id;
+
+    expect(
+      (
+        await use("create_timetable_class", {
+          timetableId,
+          title: "Physics",
+          day: 2,
+          startTime: "09:00",
+          endTime: "10:30",
+        })
+      ).said,
+    ).toBe("Add “Physics” to “Spring”, every Tuesday 09:00 to 10:30");
+
+    const [listed] = (await run("list_timetables", {})) as Array<{
+      classes: Array<{ id: string; day: string; start: string }>;
+    }>;
+    expect(listed?.classes).toMatchObject([{ day: "Tuesday", start: "09:00" }]);
+    const classId = listed?.classes[0]?.id ?? "";
+
+    expect(
+      (
+        await use("update_timetable_class", {
+          id: classId,
+          day: 4,
+          location: "Lab 3",
+        })
+      ).said,
+    ).toBe(
+      "Change the class “Physics” on Tuesdays: move it to Thursdays, set the place to “Lab 3”",
+    );
+    expect((await data.listTimetableEntries(timetableId))[0]).toMatchObject({
+      day: 4,
+      location: "Lab 3",
+      startMinute: 540,
+    });
+
+    expect(await summary("delete_timetable", { id: timetableId })).toBe(
+      "Delete the timetable “Spring” and its 1 class. This can't be undone.",
+    );
+    await run("delete_timetable", { id: timetableId });
+    expect(await data.listTimetables(workspaceId)).toEqual([]);
+  });
+
+  test("a class can be deleted from every week", async () => {
+    const timetable = await data.createTimetable({
+      id: "tt",
+      workspaceId,
+      name: "Spring",
+      days: [1, 2, 3, 4, 5],
+      startHour: 8,
+      endHour: 20,
+    });
+    await data.createTimetableEntry({
+      id: "c1",
+      timetableId: timetable.id,
+      title: "Chemistry",
+      day: 1,
+      startMinute: 600,
+      endMinute: 660,
+      location: "",
+      color: "blue",
+    });
+
+    const { said } = await use("delete_timetable_class", { id: "c1" });
+
+    expect(said).toBe(
+      "Delete the class “Chemistry” on Mondays, 10:00 to 11:00, from every week. This can't be undone.",
+    );
+    expect(await data.listTimetableEntries("tt")).toEqual([]);
+  });
+});
+
+describe("documents and folders", () => {
+  async function textOf(documentId: string) {
+    const parsed = parseDocument(await data.getDocumentContent(documentId));
+    return parsed.ok ? documentToPlainText(parsed.document) : "";
+  }
+
+  test("a note is created with its contents, in a folder", async () => {
+    await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
+
+    const { said, result } = await use("create_document", {
+      title: "Lisbon",
+      folderId: "f1",
+      content: "# Lisbon\n\n- Book the ferry\n- Pack",
+    });
+
+    expect(said).toBe("Create the document “Lisbon” in “Trips” with 5 words");
+    const documentId = (result as { id: string }).id;
+    const [document] = await data.listDocuments(workspaceId);
+    expect(document).toMatchObject({
+      id: documentId,
+      title: "Lisbon",
+      folderId: "f1",
+    });
+    expect(await textOf(documentId)).toBe("Lisbon\nBook the ferry\nPack");
+  });
+
+  test("writing adds to the end, or replaces the whole document", async () => {
+    await data.createDocument({ id: "d1", workspaceId });
+    await data.renameDocument("d1", "Plan");
+    await data.saveDocumentContent("d1", markdownToDocument("First idea"));
+
+    expect(
+      (
+        await use("write_document", {
+          id: "d1",
+          mode: "append",
+          content: "Second **idea**",
+        })
+      ).said,
+    ).toBe("Add 2 words to the end of “Plan”");
+    expect(await textOf("d1")).toBe("First idea\nSecond idea");
+    expect((await run("read_document", { id: "d1" })) as object).toMatchObject({
+      text: "First idea\n\nSecond **idea**",
+    });
+
+    expect(
+      (
+        await use("write_document", {
+          id: "d1",
+          mode: "replace",
+          content: "Only this",
+        })
+      ).said,
+    ).toBe("Rewrite “Plan”: it has 4 words now and will have 2 words");
+    expect(await textOf("d1")).toBe("Only this");
+  });
+
+  test("writing into an empty document does not leave a blank line first", async () => {
+    await data.createDocument({ id: "d1", workspaceId });
+
+    await run("write_document", { id: "d1", mode: "append", content: "Hello" });
+
+    expect(await data.getDocumentContent("d1")).toEqual(
+      markdownToDocument("Hello"),
+    );
+  });
+
+  test("a document too long to have been read whole cannot be replaced", async () => {
+    await data.createDocument({ id: "d1", workspaceId });
+    await data.saveDocumentContent(
+      "d1",
+      markdownToDocument("word ".repeat(3000)),
+    );
+
+    await expect(
+      run("write_document", { id: "d1", mode: "replace", content: "Short" }),
+    ).rejects.toThrow(
+      "That document is too long to rewrite whole. Add to it instead.",
+    );
+  });
+
+  test("a document can be renamed, filed and starred", async () => {
+    await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
+    await data.createDocument({ id: "d1", workspaceId });
+
+    const { said } = await use("update_document", {
+      id: "d1",
+      title: "Packing",
+      folderId: "f1",
+      favourite: true,
+    });
+
+    expect(said).toBe(
+      "Change the document “Untitled”: rename it to “Packing”, move it to “Trips”, mark it as a favourite",
+    );
+    expect((await data.listDocuments(workspaceId))[0]).toMatchObject({
+      title: "Packing",
+      folderId: "f1",
+      favorite: true,
+    });
+  });
+
+  test("a document goes to the trash and comes back", async () => {
+    await data.createDocument({ id: "d1", workspaceId });
+    await data.renameDocument("d1", "Old notes");
+
+    expect((await use("trash_document", { id: "d1" })).said).toBe(
+      "Move “Old notes” to the trash. It can be restored for 30 days.",
+    );
+    expect(await data.listDocuments(workspaceId)).toEqual([]);
+    expect(await run("list_documents", { trash: true })).toMatchObject({
+      trash: [{ id: "d1", title: "Old notes" }],
+    });
+    await expect(run("read_document", { id: "d1" })).rejects.toThrow(
+      "There is no document with that id.",
+    );
+
+    expect((await use("restore_document", { id: "d1" })).said).toBe(
+      "Restore “Old notes” from the trash",
+    );
+    expect(await data.listTrash(workspaceId)).toEqual([]);
+  });
+
+  test("folders are added, renamed and deleted, keeping their documents", async () => {
+    const { result } = await use("create_folder", { name: "Work" });
+    const folderId = (result as { id: string }).id;
+    await data.createDocument({ id: "d1", workspaceId, folderId });
+
+    expect(await summary("rename_folder", { id: folderId, name: "Job" })).toBe(
+      "Rename the folder “Work” to “Job”",
+    );
+    await run("rename_folder", { id: folderId, name: "Job" });
+
+    expect(await summary("delete_folder", { id: folderId })).toBe(
+      "Delete the folder “Job”; its 1 document will be kept outside any folder",
+    );
+    await run("delete_folder", { id: folderId });
+    expect(await data.listFolders(workspaceId)).toEqual([]);
+    expect((await data.listDocuments(workspaceId))[0]?.folderId).toBeNull();
+  });
+});
+
+test("nothing is changed for an id that does not exist", async () => {
+  for (const [name, message] of [
+    ["delete_task", "There is no task with that id."],
+    ["delete_exam", "There is no exam with that id."],
+    ["delete_event", "There is no event with that id."],
+    ["delete_project", "There is no project with that id."],
+    ["delete_timetable", "There is no timetable with that id."],
+    ["delete_timetable_class", "There is no timetable class with that id."],
+    ["trash_document", "There is no document with that id."],
+    ["restore_document", "There is no document with that id in the trash."],
+    ["delete_folder", "There is no folder with that id."],
+  ] as const) {
+    await expect(summary(name, { id: "ghost" })).rejects.toThrow(message);
+    await expect(run(name, { id: "ghost" })).rejects.toThrow(message);
+  }
+});

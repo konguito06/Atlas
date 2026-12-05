@@ -1,77 +1,28 @@
 import { z } from "zod";
-import type { AtlasData } from "./data";
+import {
+  type AssistantTool,
+  date,
+  type ToolContext,
+  tool,
+} from "./assistant-tool";
+import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
+import { SCHEDULE_TOOLS } from "./assistant-tools-schedule";
+import { TASK_TOOLS } from "./assistant-tools-tasks";
 import {
   addDays,
   daysBetween,
   describeDueDate,
   formatLocalDate,
 } from "./dates";
-import { documentToPlainText, parseDocument } from "./document";
-import { type CalendarEventDraft, validateEvent } from "./events";
-import { validateExam } from "./exams";
 import { scheduleDays } from "./schedule";
 import { buildSearchEntries, searchEntries } from "./search";
-import {
-  EMPTY_TASK_DRAFT,
-  PRIORITY_LABELS,
-  TASK_PRIORITIES,
-  type Task,
-  validateTask,
-} from "./tasks";
-import { minutesToTime, timeToMinutes } from "./timetables";
+import { minutesToTime, weekdayName } from "./timetables";
 
-// What the assistant can do in the workspace. It never touches the database:
-// every tool goes through AtlasData, the same door the screens use, with its
-// input checked first. Tools that change something say so in plain words
-// (`summary`) and only run once the person has allowed exactly that.
+export type { AssistantTool, ToolContext } from "./assistant-tool";
 
-/** How much of a document is handed to the model at once. */
-const DOCUMENT_TEXT_LIMIT = 8000;
-
-export interface ToolContext {
-  data: AtlasData;
-  workspaceId: string;
-  /** Today's date where the person is, YYYY-MM-DD. */
-  today: string;
-}
-
-export interface AssistantTool<Input = unknown> {
-  name: string;
-  /** Tells the model what the tool is for and when to use it. */
-  description: string;
-  input: z.ZodType<Input>;
-  /** What the person is told while it runs: "Looking at your tasks". */
-  doing: string;
-  /**
-   * Present on tools that change something: what the change is, in words
-   * the person can judge. A tool with this never runs without approval.
-   */
-  summary?: (input: Input, context: ToolContext) => string | Promise<string>;
-  /** Returns something that can be written as JSON. */
-  run: (input: Input, context: ToolContext) => Promise<unknown>;
-}
-
-const date = z.iso.date().describe("A date as YYYY-MM-DD");
-const time = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-  .describe("A 24-hour time as HH:MM");
-
-// Keeps a tool's input type attached to its functions.
-function tool<Input>(definition: AssistantTool<Input>): AssistantTool {
-  return definition as AssistantTool;
-}
-
-async function findTask(
-  { data, workspaceId }: ToolContext,
-  id: string,
-): Promise<Task> {
-  const task = (await data.listTasks(workspaceId)).find(
-    (candidate) => candidate.id === id,
-  );
-  if (!task) throw new Error("There is no task with that id.");
-  return task;
-}
+// What the assistant can do in the workspace: the tools that look things up
+// are here, the ones that change things are in assistant-tools-*.ts by area.
+// See assistant-tool.ts for the rules every tool follows.
 
 async function loadSchedule(
   { data, workspaceId, today }: ToolContext,
@@ -93,7 +44,7 @@ async function loadSchedule(
   );
 }
 
-export const ASSISTANT_TOOLS: AssistantTool[] = [
+const READ_TOOLS = [
   tool({
     name: "get_schedule",
     doing: "Looking at your schedule",
@@ -108,7 +59,8 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
         date: day.date,
         weekday: formatLocalDate(day.date, context.today).split(" ")[0],
         timed: day.timed.map((item) => ({
-          kind: item.kind === "entry" ? "timetable" : "event",
+          kind: item.kind === "entry" ? "timetable class" : "event",
+          id: item.kind === "entry" ? item.entry.id : item.event.id,
           title: item.title,
           start: minutesToTime(item.startMinute),
           end: minutesToTime(item.endMinute),
@@ -116,6 +68,7 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
         })),
         allDay: day.allDay.map((item) => ({
           kind: item.kind === "task" ? "task due" : item.kind,
+          id: item.id,
           title: item.title,
           time: item.kind === "event" ? undefined : (item.time ?? undefined),
         })),
@@ -159,6 +112,9 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
               : undefined,
           project: projects.find((project) => project.id === task.projectId)
             ?.name,
+          projectId: task.projectId ?? undefined,
+          examId: task.examId ?? undefined,
+          parentId: task.parentId ?? undefined,
           exam: exams.find((exam) => exam.id === task.examId)?.subject,
           subtaskOf: tasks.find((parent) => parent.id === task.parentId)?.title,
           notes: task.notes || undefined,
@@ -230,219 +186,63 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   }),
 
   tool({
-    name: "read_document",
-    doing: "Reading a document",
+    name: "list_projects",
+    doing: "Looking at your projects",
     description:
-      "The text of one document, by the id that search_workspace returned. Long documents are cut short.",
-    input: z.object({ id: z.string().min(1) }),
-    async run({ id }, { data, workspaceId }) {
-      const summary = (await data.listDocuments(workspaceId)).find(
-        (document) => document.id === id,
+      "The person's projects, with how many open and finished tasks each has.",
+    input: z.object({}),
+    async run(_input, { data, workspaceId }) {
+      const [projects, tasks] = await Promise.all([
+        data.listProjects(workspaceId),
+        data.listTasks(workspaceId),
+      ]);
+      return projects.map((project) => {
+        const own = tasks.filter((task) => task.projectId === project.id);
+        return {
+          id: project.id,
+          name: project.name,
+          color: project.color,
+          openTasks: own.filter((task) => task.status !== "done").length,
+          doneTasks: own.filter((task) => task.status === "done").length,
+        };
+      });
+    },
+  }),
+
+  tool({
+    name: "list_timetables",
+    doing: "Looking at your timetables",
+    description:
+      "The person's weekly timetables, with the weekdays and hours each shows and every class in it.",
+    input: z.object({}),
+    async run(_input, { data, workspaceId }) {
+      const timetables = await data.listTimetables(workspaceId);
+      return Promise.all(
+        timetables.map(async (timetable) => ({
+          id: timetable.id,
+          name: timetable.name,
+          days: timetable.days.map((day) => weekdayName(day)),
+          hours: `${timetable.startHour}:00 to ${timetable.endHour}:00`,
+          classes: (await data.listTimetableEntries(timetable.id))
+            .sort((a, b) => a.day - b.day || a.startMinute - b.startMinute)
+            .map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              day: weekdayName(entry.day),
+              start: minutesToTime(entry.startMinute),
+              end: minutesToTime(entry.endMinute),
+              location: entry.location || undefined,
+            })),
+        })),
       );
-      if (!summary) throw new Error("There is no document with that id.");
-      const parsed = parseDocument(await data.getDocumentContent(id));
-      if (!parsed.ok) throw new Error("That document cannot be read.");
-      const text = documentToPlainText(parsed.document);
-      return {
-        title: summary.title || "Untitled",
-        text: text.slice(0, DOCUMENT_TEXT_LIMIT),
-        cutShort: text.length > DOCUMENT_TEXT_LIMIT,
-      };
     },
   }),
+];
 
-  tool({
-    name: "create_task",
-    doing: "Adding a task",
-    description:
-      "Adds a task. The person is asked to allow it first, so only call it when they asked for a task to be added.",
-    input: z.object({
-      title: z.string().min(1).max(200),
-      dueDate: date.optional(),
-      dueTime: time.optional(),
-      priority: z.enum(TASK_PRIORITIES).optional(),
-      notes: z.string().max(5000).optional(),
-    }),
-    summary: ({ title, dueDate, dueTime }, { today }) =>
-      `Add the task “${title.trim()}”${
-        dueDate
-          ? `, due ${describeDueDate(dueDate, today)}${dueTime ? ` at ${dueTime}` : ""}`
-          : ""
-      }`,
-    async run({ title, dueDate, dueTime, priority, notes }, context) {
-      const draft = validateTask({
-        ...EMPTY_TASK_DRAFT,
-        title,
-        dueDate: dueDate ?? null,
-        dueTime: dueTime ?? null,
-        priority: priority ?? "none",
-        notes: notes ?? "",
-      });
-      if (!draft.ok) throw new Error(draft.message);
-      const created = await context.data.createTask({
-        id: crypto.randomUUID(),
-        workspaceId: context.workspaceId,
-        ...draft.value,
-      });
-      return { added: true, id: created.id, title: created.title };
-    },
-  }),
-
-  tool({
-    name: "create_event",
-    doing: "Adding an event",
-    description:
-      "Adds an event to the calendar on one date, with a start and end time or for the whole day. The person is asked to allow it first, so only call it when they asked for something to be scheduled.",
-    input: z.object({
-      title: z.string().min(1).max(100),
-      date,
-      startTime: time.optional(),
-      endTime: time.optional(),
-      location: z.string().max(100).optional(),
-    }),
-    summary: ({ title, date: on, startTime, endTime }, { today }) =>
-      `Add the event “${title.trim()}” on ${formatLocalDate(on, today)}${
-        startTime && endTime ? `, ${startTime} to ${endTime}` : ", all day"
-      }`,
-    async run({ title, date: on, startTime, endTime, location }, context) {
-      const draft: CalendarEventDraft = {
-        title,
-        date: on,
-        startMinute: startTime ? timeToMinutes(startTime) : null,
-        endMinute: endTime ? timeToMinutes(endTime) : null,
-        location: location ?? "",
-        notes: "",
-        color: "blue",
-      };
-      const checked = validateEvent(draft);
-      if (!checked.ok) throw new Error(checked.message);
-      const created = await context.data.createEvent({
-        id: crypto.randomUUID(),
-        workspaceId: context.workspaceId,
-        ...checked.value,
-      });
-      return { added: true, id: created.id, title: created.title };
-    },
-  }),
-
-  tool({
-    name: "complete_task",
-    doing: "Updating a task",
-    description:
-      "Marks a task as done, or as not done again, by the id that list_tasks returned. The person is asked to allow it first.",
-    input: z.object({
-      id: z.string().min(1),
-      done: z.boolean().default(true),
-    }),
-    summary: async ({ id, done }, context) =>
-      `Mark “${(await findTask(context, id)).title}” as ${done ? "done" : "not done"}`,
-    async run({ id, done }, context) {
-      await findTask(context, id);
-      const saved = await context.data.updateTask(id, {
-        status: done ? "done" : "todo",
-      });
-      return { saved: true, title: saved.title, status: saved.status };
-    },
-  }),
-
-  tool({
-    name: "update_task",
-    doing: "Updating a task",
-    description:
-      "Changes a task's title, due date, due time or priority, by the id that list_tasks returned. Pass only what changes; null clears a date or time. The person is asked to allow it first.",
-    input: z
-      .object({
-        id: z.string().min(1),
-        title: z.string().min(1).max(200).optional(),
-        dueDate: date.nullable().optional(),
-        dueTime: time.nullable().optional(),
-        priority: z.enum(TASK_PRIORITIES).optional(),
-      })
-      .refine(
-        ({ id: _id, ...change }) =>
-          Object.values(change).some((value) => value !== undefined),
-        { message: "Say what to change." },
-      ),
-    summary: async ({ id, title, dueDate, dueTime, priority }, context) => {
-      const task = await findTask(context, id);
-      const changes = [
-        title !== undefined && `rename it to “${title.trim()}”`,
-        dueDate !== undefined &&
-          (dueDate === null
-            ? "remove its due date"
-            : `make it due ${describeDueDate(dueDate, context.today)}`),
-        dueTime !== undefined &&
-          (dueTime === null ? "remove its due time" : `at ${dueTime}`),
-        priority !== undefined &&
-          `set its priority to ${PRIORITY_LABELS[priority].toLowerCase()}`,
-      ].filter(Boolean);
-      return `Change “${task.title}”: ${changes.join(", ")}`;
-    },
-    async run({ id, ...change }, context) {
-      const task = await findTask(context, id);
-      // Checked as a whole, so a time is never left without a date.
-      const draft = validateTask({
-        title: change.title ?? task.title,
-        notes: task.notes,
-        priority: change.priority ?? task.priority,
-        dueDate: change.dueDate === undefined ? task.dueDate : change.dueDate,
-        dueTime:
-          change.dueTime === undefined
-            ? // Removing the date removes its time too.
-              change.dueDate === null
-              ? null
-              : task.dueTime
-            : change.dueTime,
-        projectId: task.projectId,
-        examId: task.examId,
-        parentId: task.parentId,
-      });
-      if (!draft.ok) throw new Error(draft.message);
-      const { title, priority, dueDate, dueTime } = draft.value;
-      const saved = await context.data.updateTask(id, {
-        title,
-        priority,
-        dueDate,
-        dueTime,
-      });
-      return {
-        saved: true,
-        title: saved.title,
-        dueDate: saved.dueDate ?? undefined,
-        dueTime: saved.dueTime ?? undefined,
-        priority: saved.priority,
-      };
-    },
-  }),
-
-  tool({
-    name: "create_exam",
-    doing: "Adding an exam",
-    description:
-      "Adds an exam with its subject and date. The person is asked to allow it first, so only call it when they asked for an exam to be added.",
-    input: z.object({
-      subject: z.string().min(1).max(100),
-      date,
-      time: time.optional(),
-      location: z.string().max(100).optional(),
-    }),
-    summary: ({ subject, date: on, time: at }, { today }) =>
-      `Add the exam “${subject.trim()}” on ${formatLocalDate(on, today)}${at ? ` at ${at}` : ""}`,
-    async run({ subject, date: on, time: at, location }, context) {
-      const draft = validateExam({
-        subject,
-        date: on,
-        time: at ?? null,
-        location: location ?? "",
-        notes: "",
-      });
-      if (!draft.ok) throw new Error(draft.message);
-      const created = await context.data.createExam({
-        id: crypto.randomUUID(),
-        workspaceId: context.workspaceId,
-        ...draft.value,
-      });
-      return { added: true, id: created.id, subject: created.subject };
-    },
-  }),
+/** Every tool the assistant has. */
+export const ASSISTANT_TOOLS: AssistantTool[] = [
+  ...READ_TOOLS,
+  ...DOCUMENT_TOOLS,
+  ...TASK_TOOLS,
+  ...SCHEDULE_TOOLS,
 ];
