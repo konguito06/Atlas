@@ -11,12 +11,14 @@ import {
   type FileAccess,
   type Folder,
   type ImportedFile,
+  nextDueDate,
   type Project,
   parseDocument,
   type Task,
   type Timetable,
   type TimetableEntry,
   type TrashedDocument,
+  toLocalDate,
 } from "@atlas/core";
 import { QueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
@@ -352,7 +354,46 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
             change.status === "done" ? new Date().toISOString() : null,
         }),
       };
+      if (saved.repeat === null) delete saved.repeat;
       tasks = tasks.map((task) => (task.id === id ? saved : task));
+      // Finishing a repeating task adds the next one, as the real data does.
+      if (
+        change.status === "done" &&
+        current.status !== "done" &&
+        saved.repeat &&
+        saved.parentId === null
+      ) {
+        const due = nextDueDate(saved, toLocalDate(new Date()));
+        const { repeat, ...finished } = saved;
+        tasks = tasks.map((task) => (task.id === id ? finished : task));
+        if (due) {
+          const nextId = `${id}-next-${due}`;
+          tasks = [
+            ...tasks,
+            {
+              ...finished,
+              id: nextId,
+              status: "todo",
+              completedAt: null,
+              dueDate: due,
+              repeat,
+              repeatOf: id,
+            },
+            ...tasks
+              .filter((task) => task.parentId === id)
+              .map((task) => ({
+                ...task,
+                id: `${task.id}-next-${due}`,
+                parentId: nextId,
+                status: "todo" as const,
+                completedAt: null,
+                dueDate: null,
+                dueTime: null,
+              })),
+          ];
+        }
+        return finished;
+      }
       return saved;
     },
     deleteTask: async (id) => {

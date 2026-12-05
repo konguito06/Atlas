@@ -627,6 +627,11 @@ describe("undo", () => {
     await addTask("t2", "Outline", { parentId: "t1" });
     await data.updateTask("t2", { status: "done" });
     await addTask("t3", "Revise", { examId: "x1" });
+    await addTask("t4", "Bins", {
+      dueDate: "2026-11-16",
+      repeat: { frequency: "weekly", interval: 1, weekdays: [], until: null },
+    });
+    await addTask("t5", "Recycling", { parentId: "t4" });
     await data.createEvent({
       id: "e1",
       workspaceId,
@@ -715,6 +720,21 @@ describe("undo", () => {
     ],
     ["update_task", { id: "t3", parentId: "t1" }],
     ["delete_task", { id: "t1" }],
+    ["complete_task", { id: "t4" }],
+    ["update_task", { id: "t4", status: "done", title: "Rubbish" }],
+    ["update_task", { id: "t4", repeat: null }],
+    [
+      "update_task",
+      { id: "t3", dueDate: "2026-11-30", repeat: { frequency: "monthly" } },
+    ],
+    [
+      "create_task",
+      {
+        title: "Laundry",
+        dueDate: "2026-11-14",
+        repeat: { frequency: "weekly", weekdays: [6] },
+      },
+    ],
     ["create_project", { name: "Garden" }],
     ["update_project", { id: "p1", name: "Book", color: "rose" }],
     ["delete_project", { id: "p1" }],
@@ -963,4 +983,34 @@ describe("repeating events", () => {
       "Delete the repeating event “Seminar” (every week on Mon), every occurrence",
     );
   });
+});
+
+test("finishing a repeating task adds the next, and undo takes it away", async () => {
+  await addTask("bins", "Bins", {
+    dueDate: "2030-01-07",
+    repeat: { frequency: "weekly", interval: 1, weekdays: [], until: null },
+  });
+  let undo: (() => Promise<void>) | undefined;
+  const tool = toolNamed("complete_task");
+
+  await tool.run(tool.input.parse({ id: "bins" }), {
+    ...context,
+    onUndo: (reverse) => {
+      undo = reverse;
+    },
+  });
+  expect(
+    (await data.listTasks(workspaceId)).map((task) => [
+      task.dueDate,
+      task.status,
+    ]),
+  ).toEqual([
+    ["2030-01-07", "done"],
+    ["2030-01-14", "todo"],
+  ]);
+
+  await undo?.();
+  expect(await data.listTasks(workspaceId)).toMatchObject([
+    { id: "bins", status: "todo", repeat: { frequency: "weekly" } },
+  ]);
 });

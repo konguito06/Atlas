@@ -101,6 +101,11 @@ export function changesSomething(input: object): boolean {
   );
 }
 
+/** "Every week" as it reads in the middle of a sentence. */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /** A name or title as the person will read it in a summary. */
 export function quoted(text: string): string {
   return `“${text.trim() || "Untitled"}”`;
@@ -195,6 +200,7 @@ export function taskDraftOf(task: Task): TaskDraft {
     projectId,
     examId,
     parentId,
+    repeat: task.repeat ?? null,
   };
 }
 
@@ -259,6 +265,33 @@ export async function restoreLinks(
   for (const link of links) {
     if (documents.has(link.documentId)) await data.linkDocument(link);
   }
+}
+
+/**
+ * Puts a task back as it was before a change that may have finished it.
+ * Finishing a repeating task adds the next one, so any task added that way
+ * since `existing` was taken is removed first.
+ */
+export async function restoreTask(
+  context: ToolContext,
+  task: Task,
+  existing: Set<string>,
+): Promise<void> {
+  const { data, workspaceId } = context;
+  for (const added of await data.listTasks(workspaceId)) {
+    if (added.repeatOf === task.id && !existing.has(added.id)) {
+      await data.deleteTask(added.id);
+    }
+  }
+  await data.updateTask(task.id, { ...taskDraftOf(task), status: task.status });
+}
+
+/** The ids of every task now, to tell later which were added. */
+export async function taskIds({
+  data,
+  workspaceId,
+}: ToolContext): Promise<Set<string>> {
+  return new Set((await data.listTasks(workspaceId)).map((task) => task.id));
 }
 
 /** Adds a deleted task back with its id, status included. */

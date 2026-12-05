@@ -10,16 +10,21 @@ import {
   findTask,
   id,
   linksTo,
+  lowerFirst,
   quoted,
   recreateTask,
+  repeatInput,
   restoreLinks,
+  restoreTask,
+  ruleOf,
   type ToolContext,
-  taskDraftOf,
+  taskIds,
   time,
   tool,
 } from "./assistant-tool";
 import { describeDueDate, formatLocalDate } from "./dates";
 import { validateExam } from "./exams";
+import { describeRepeat } from "./recurrence";
 import {
   EMPTY_TASK_DRAFT,
   PRIORITY_LABELS,
@@ -155,11 +160,21 @@ export const TASK_TOOLS = [
       parentId: id
         .optional()
         .describe("The task id this is a subtask of, from list_tasks"),
+      repeat: repeatInput
+        .optional()
+        .describe(
+          "How it repeats from its due date; finishing it adds the next one",
+        ),
     }),
     summary: async (input, context) =>
       [
         `Add the ${input.parentId ? "subtask" : "task"} ${quoted(input.title)}`,
         describeDue(input.dueDate, input.dueTime, context.today),
+        input.repeat &&
+          input.dueDate &&
+          `repeating ${lowerFirst(
+            describeRepeat(input.dueDate, ruleOf(input.repeat), context.today),
+          )}`,
         ...(await describeLinks(context, input)),
       ]
         .filter(Boolean)
@@ -178,6 +193,7 @@ export const TASK_TOOLS = [
         projectId: input.projectId ?? null,
         examId: input.examId ?? null,
         parentId: input.parentId ?? null,
+        repeat: input.repeat ? ruleOf(input.repeat) : null,
       });
       if (!draft.ok) throw new Error(draft.message);
       const created = await context.data.createTask({
@@ -200,12 +216,11 @@ export const TASK_TOOLS = [
       `Mark ${quoted((await findTask(context, taskId)).title)} as ${done ? "done" : "not done"}`,
     async run({ id: taskId, done }, context) {
       const task = await findTask(context, taskId);
+      const existing = await taskIds(context);
       const saved = await context.data.updateTask(taskId, {
         status: done ? "done" : "todo",
       });
-      context.onUndo?.(async () => {
-        await context.data.updateTask(taskId, { status: task.status });
-      });
+      context.onUndo?.(() => restoreTask(context, task, existing));
       return { saved: true, title: saved.title, status: saved.status };
     },
   }),
@@ -224,6 +239,12 @@ export const TASK_TOOLS = [
         dueTime: time.nullable().optional(),
         priority: z.enum(TASK_PRIORITIES).optional(),
         status: z.enum(TASK_STATUSES).optional(),
+        repeat: repeatInput
+          .nullable()
+          .optional()
+          .describe(
+            "How it repeats from its due date; null stops it repeating",
+          ),
         ...taskLinks,
       })
       .refine(changesSomething, { message: "Say what to change." }),
@@ -248,6 +269,15 @@ export const TASK_TOOLS = [
         change.projectId === null && "take it out of its project",
         change.examId === null && "unlink it from its exam",
         change.parentId === null && "make it a task of its own",
+        change.repeat === null && "stop it repeating",
+        change.repeat &&
+          `make it repeat ${lowerFirst(
+            describeRepeat(
+              change.dueDate ?? task.dueDate ?? context.today,
+              ruleOf(change.repeat),
+              context.today,
+            ),
+          )}`,
         change.parentId &&
           `make it a subtask of ${quoted((await findTask(context, change.parentId)).title)}`,
         change.projectId &&
@@ -282,14 +312,14 @@ export const TASK_TOOLS = [
         projectId: pick("projectId"),
         examId: pick("examId"),
         parentId: pick("parentId"),
+        repeat:
+          change.repeat === undefined
+            ? (task.repeat ?? null)
+            : change.repeat && ruleOf(change.repeat),
       });
       if (!draft.ok) throw new Error(draft.message);
-      context.onUndo?.(async () => {
-        await context.data.updateTask(taskId, {
-          ...taskDraftOf(task),
-          status: task.status,
-        });
-      });
+      const existing = await taskIds(context);
+      context.onUndo?.(() => restoreTask(context, task, existing));
       const saved = await context.data.updateTask(taskId, {
         ...draft.value,
         ...(status ? { status } : {}),

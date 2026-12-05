@@ -142,6 +142,7 @@ Three areas, chosen at the top.
 - Ticking a task marks it done; it records when.
 - Opening a task shows everything about it: title, notes, due date and time (a time needs a date), priority (no priority, low, medium, high), status (to do, in progress, done), project, an optional exam it prepares for, and its documents. Fields save together with **Save**.
 - **Subtasks:** one level, added, ticked and removed inside the task. Deleting a task deletes its subtasks.
+- **Repeating tasks:** a task with a due date can repeat, with the same rules as events (every so many days, weeks on chosen weekdays, months or years, forever or until a date). It shows a repeat icon in the list. Ticking it done adds the next one: the same task, due on the rule's next date that has not already passed (so a late one skips what was missed), with its subtasks unticked. The finished one stops repeating, so reopening it adds nothing more. A subtask cannot repeat; a task without a due date is told it needs one.
 - **Projects:** a name and a colour (blue, green, amber, rose, violet, slate). Tasks can belong to one. Deleting a project keeps its tasks.
 
 #### Exams
@@ -196,13 +197,13 @@ The assistant answers with OpenAI, using **your own API key**, which you add in 
 
 Open it from the sphere on Home. It can **look up** your schedule, tasks, exams, projects, timetables and documents (and read them), and search everything. It can **change** anything, but only after you allow that exact change.
 
-| Area               | What it can do                                                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Look up            | `get_schedule` (up to 14 days), `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                       |
-| Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent); mark done; delete; add, change and delete projects         |
-| Exams              | Add, change and delete exams                                                                                                                                                                |
-| Calendar           | Add, change (including making it all day, or how it repeats) and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                |
-| Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders |
+| Area               | What it can do                                                                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look up            | `get_schedule` (up to 14 days), `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                               |
+| Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects |
+| Exams              | Add, change and delete exams                                                                                                                                                                                                                        |
+| Calendar           | Add, change (including making it all day, or how it repeats) and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                                                                        |
+| Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders                                                         |
 
 How it behaves:
 

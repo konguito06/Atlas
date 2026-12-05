@@ -61,7 +61,13 @@ export function useUpdateTask(data: TasksData, workspaceId: string) {
     onError: (_error, { id }, context) => {
       if (context?.previous) replace(id, context.previous);
     },
-    onSuccess: (saved) => replace(saved.id, saved),
+    onSuccess: (saved, change) => {
+      replace(saved.id, saved);
+      // Finishing a repeating task adds the next one; read the list again.
+      if (change.status === "done") {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
   });
 }
 

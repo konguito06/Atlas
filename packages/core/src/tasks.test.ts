@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   EMPTY_TASK_DRAFT,
   groupTasks,
+  nextDueDate,
   subtasksOf,
   type Task,
   tasksDueSoon,
@@ -207,5 +208,50 @@ describe("validateProject", () => {
       ok: false,
       message: "Give the project a name.",
     });
+  });
+});
+
+describe("repeating tasks", () => {
+  const weekly = {
+    frequency: "weekly" as const,
+    interval: 1,
+    weekdays: [],
+    until: null,
+  };
+
+  test("the next one is due on the rule's next date, skipping what has passed", () => {
+    const task = {
+      ...EMPTY_TASK_DRAFT,
+      title: "Bins",
+      dueDate: "2026-11-09",
+      repeat: weekly,
+    };
+    expect(nextDueDate(task, "2026-11-10")).toBe("2026-11-16");
+    expect(nextDueDate(task, "2026-11-20")).toBe("2026-11-23");
+    expect(
+      nextDueDate(
+        { ...task, repeat: { ...weekly, until: "2026-11-15" } },
+        "2026-11-10",
+      ),
+    ).toBeNull();
+    expect(nextDueDate({ ...task, repeat: null }, "2026-11-10")).toBeNull();
+  });
+
+  test("need a due date, and cannot be subtasks", () => {
+    expect(
+      validateTask({ ...EMPTY_TASK_DRAFT, title: "Bins", repeat: weekly }),
+    ).toEqual({
+      ok: false,
+      message: "Give the task a due date to make it repeat.",
+    });
+    expect(
+      validateTask({
+        ...EMPTY_TASK_DRAFT,
+        title: "Bins",
+        dueDate: "2026-11-09",
+        parentId: "t1",
+        repeat: weekly,
+      }),
+    ).toEqual({ ok: false, message: "A subtask cannot repeat; its task can." });
   });
 });

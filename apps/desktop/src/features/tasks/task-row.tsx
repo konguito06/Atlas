@@ -4,6 +4,7 @@ import {
   type Project,
   type Task,
 } from "@atlas/core";
+import { Repeat } from "lucide-react";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +92,14 @@ export function TaskRow({
             />
             {project.name}
           </span>
+        )}
+        {task.repeat && (
+          <Repeat
+            role="img"
+            aria-label="Repeats"
+            strokeWidth={1.75}
+            className="size-3.5"
+          />
         )}
         {task.dueDate && (
           <span className={cn("tabular-nums", overdue && "text-destructive")}>

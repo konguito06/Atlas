@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { addDays, type Validated } from "./dates";
+import { nextRepeat, type RepeatRule, repeatRuleSchema } from "./recurrence";
 import { TIMETABLE_COLORS, type TimetableColor } from "./timetables";
 
 export const TASK_TITLE_MAX_LENGTH = 200;
@@ -55,10 +56,18 @@ export interface TaskDraft {
   examId: string | null;
   /** Set on a subtask: the task it belongs to. Subtasks do not nest. */
   parentId: string | null;
+  /**
+   * How it repeats, counted from its due date. Finishing it adds the next
+   * one. Only a top-level task with a due date can repeat. Absent or null
+   * for a task that does not.
+   */
+  repeat?: RepeatRule | null;
 }
 
 export interface Task extends TaskDraft {
   id: string;
+  /** Set on a task added by finishing a repeating one: that task's id. */
+  repeatOf?: string;
   status: TaskStatus;
   /** When it was marked done, as an ISO timestamp. */
   completedAt: string | null;
@@ -104,10 +113,38 @@ const taskSchema = z
     projectId: z.string().nullable(),
     examId: z.string().nullable(),
     parentId: z.string().nullable(),
+    repeat: repeatRuleSchema.nullable().optional(),
   })
   .refine((task) => task.dueTime === null || task.dueDate !== null, {
     message: "Pick a date before setting a time.",
-  });
+  })
+  .refine((task) => !task.repeat || task.dueDate !== null, {
+    message: "Give the task a due date to make it repeat.",
+  })
+  .refine((task) => !task.repeat || task.parentId === null, {
+    message: "A subtask cannot repeat; its task can.",
+  })
+  .refine(
+    (task) =>
+      !task.repeat?.until ||
+      task.dueDate === null ||
+      task.repeat.until >= task.dueDate,
+    { message: "The repeat must end on or after the due date." },
+  );
+
+/**
+ * The due date of the task that follows a repeating one once it is done:
+ * the rule's first date after the due date that is not already past, so
+ * missed ones are skipped. None once the rule has ended.
+ */
+export function nextDueDate(task: TaskDraft, today: string): string | null {
+  if (!task.repeat || task.dueDate === null) return null;
+  let next = nextRepeat(task.dueDate, task.repeat, task.dueDate);
+  while (next !== null && next < today) {
+    next = nextRepeat(task.dueDate, task.repeat, next);
+  }
+  return next;
+}
 
 const projectSchema = z.object({
   name: z

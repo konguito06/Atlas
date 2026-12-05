@@ -1,4 +1,5 @@
 import type { AtlasData, DocumentSummary, TrashedDocument } from "../data";
+import { toLocalDate } from "../dates";
 import {
   createEmptyDocument,
   documentToPlainText,
@@ -8,12 +9,14 @@ import type { CalendarEvent, EventRepeat } from "../events";
 import type { Exam } from "../exams";
 import type { DocumentType, FileKind, Folder } from "../library";
 import type { DocumentLink, LinkKind } from "../links";
-import type {
-  Project,
-  ProjectColor,
-  Task,
-  TaskPriority,
-  TaskStatus,
+import type { RepeatRule } from "../recurrence";
+import {
+  nextDueDate,
+  type Project,
+  type ProjectColor,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
 } from "../tasks";
 import type {
   Timetable,
@@ -56,6 +59,8 @@ interface TaskRow {
   project_id: string | null;
   exam_id: string | null;
   parent_id: string | null;
+  repeat: string | null;
+  repeat_of: string | null;
   completed_at: string | null;
   created_at: string;
 }
@@ -112,7 +117,7 @@ const DOCUMENT_COLUMNS =
   "id, title, type, favorite, folder_id, created_at, updated_at, file_stored_name, file_original_name, file_size, file_kind, auto_trash";
 const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
-  "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, completed_at, created_at";
+  "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, repeat_of, completed_at, created_at";
 const EVENT_COLUMNS =
   "id, title, date, start_minute, end_minute, location, notes, color, repeat, created_at";
 const EXAM_COLUMNS = "id, subject, date, time, location, notes, created_at";
@@ -161,6 +166,8 @@ function toTask(row: TaskRow): Task {
     projectId: row.project_id,
     examId: row.exam_id,
     parentId: row.parent_id,
+    ...(row.repeat ? { repeat: JSON.parse(row.repeat) as RepeatRule } : {}),
+    ...(row.repeat_of ? { repeatOf: row.repeat_of } : {}),
     completedAt: row.completed_at,
     createdAt: row.created_at,
   };
@@ -249,6 +256,62 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
     );
     if (!row) throw new Error(message);
     return row;
+  }
+
+  /**
+   * Adds the task that follows a repeating one just finished: the same
+   * task, due on the rule's next date, with its subtasks unticked. The
+   * finished one stops repeating, so reopening it adds nothing more.
+   */
+  async function repeatTask(task: Task, message: string) {
+    await write(message, "UPDATE tasks SET repeat = NULL WHERE id = ?", [
+      task.id,
+    ]);
+    const due = nextDueDate(task, toLocalDate(new Date()));
+    if (!due) return;
+    const timestamp = now();
+    const nextId = crypto.randomUUID();
+    await write(
+      message,
+      "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, repeat, repeat_of, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [
+        nextId,
+        task.title,
+        task.notes,
+        task.priority,
+        due,
+        task.dueTime,
+        task.projectId,
+        task.examId,
+        JSON.stringify(task.repeat),
+        task.id,
+        timestamp,
+        timestamp,
+      ],
+    );
+    const subtasks = await db.select<{
+      title: string;
+      notes: string;
+      priority: string;
+    }>(
+      "SELECT title, notes, priority FROM tasks WHERE parent_id = ? ORDER BY rowid",
+      [task.id],
+    );
+    for (const subtask of subtasks) {
+      await write(
+        message,
+        "INSERT INTO tasks (id, title, notes, priority, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+          crypto.randomUUID(),
+          subtask.title,
+          subtask.notes,
+          subtask.priority,
+          nextId,
+          timestamp,
+          timestamp,
+        ],
+      );
+    }
   }
 
   return {
@@ -600,7 +663,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       await write(
         message,
-        "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.title,
@@ -611,6 +674,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.projectId,
           draft.examId,
           draft.parentId,
+          draft.repeat ? JSON.stringify(draft.repeat) : null,
           timestamp,
           timestamp,
         ],
@@ -642,10 +706,20 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           params.push(value);
         }
       }
+      if (change.repeat !== undefined) {
+        assignments.push("repeat = ?");
+        params.push(change.repeat ? JSON.stringify(change.repeat) : null);
+      }
       if (change.status !== undefined) {
         assignments.push("completed_at = ?");
         params.push(change.status === "done" ? timestamp : null);
       }
+      // Finishing a repeating task adds the next one, so note whether this
+      // change is what finishes it.
+      const before =
+        change.status === "done"
+          ? await one<TaskRow>(message, "tasks", TASK_COLUMNS, id)
+          : undefined;
       if (change.projectId) {
         await one(message, "projects", "id", change.projectId);
       }
@@ -674,7 +748,19 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         `UPDATE tasks SET ${assignments.join(", ")} WHERE id = ?`,
         [...params, id],
       );
-      return toTask(await one<TaskRow>(message, "tasks", TASK_COLUMNS, id));
+      const saved = toTask(
+        await one<TaskRow>(message, "tasks", TASK_COLUMNS, id),
+      );
+      if (
+        before &&
+        before.status !== "done" &&
+        saved.repeat &&
+        saved.parentId === null
+      ) {
+        await repeatTask(saved, message);
+        return toTask(await one<TaskRow>(message, "tasks", TASK_COLUMNS, id));
+      }
+      return saved;
     },
 
     async deleteTask(id) {

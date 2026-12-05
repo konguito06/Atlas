@@ -4,6 +4,7 @@ import {
   type Exam,
   PRIORITY_LABELS,
   type Project,
+  type RepeatRule,
   STATUS_LABELS,
   subtasksOf,
   TASK_NOTES_MAX_LENGTH,
@@ -32,6 +33,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
+import { RepeatFields } from "@/features/schedule/repeat-fields";
 import { cn } from "@/lib/utils";
 
 interface TaskDialogProps {
@@ -83,6 +85,7 @@ export function TaskDialog({
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const [projectId, setProjectId] = useState(task.projectId ?? "");
   const [examId, setExamId] = useState(task.examId ?? "");
+  const [repeat, setRepeat] = useState<RepeatRule | null>(task.repeat ?? null);
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [error, setError] = useState<string>();
 
@@ -104,6 +107,7 @@ export function TaskDialog({
       projectId: projectId || null,
       examId: examId || null,
       parentId: task.parentId,
+      repeat: task.parentId ? null : repeat,
     });
     if (!result.ok) {
       setError(result.message);
@@ -187,6 +191,19 @@ export function TaskDialog({
               />
             </div>
           </div>
+
+          {task.parentId === null &&
+            (dueDate ? (
+              <RepeatFields
+                value={repeat}
+                start={dueDate}
+                onChange={setRepeat}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Give it a due date to make it repeat.
+              </p>
+            ))}
 
           <div className="grid grid-cols-3 gap-3">
             <div className="grid gap-1.5">

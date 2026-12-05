@@ -12,6 +12,7 @@ import {
   findTimetable,
   id,
   linksTo,
+  lowerFirst,
   minutesOf,
   quoted,
   repeatInput,
@@ -24,10 +25,6 @@ import {
 import { formatLocalDate } from "./dates";
 import { eventOccursOn, validateEvent } from "./events";
 import { describeRepeat } from "./recurrence";
-
-/** "Every week" as it reads in the middle of a sentence. */
-const lowerFirst = (text: string) =>
-  text.charAt(0).toLowerCase() + text.slice(1);
 
 import {
   minutesToTime,

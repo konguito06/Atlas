@@ -202,6 +202,12 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE events ADD COLUMN repeat TEXT;
   `,
+  // Repeating tasks: the rule, and on a task added by finishing one, the
+  // task it followed.
+  `
+  ALTER TABLE tasks ADD COLUMN repeat TEXT;
+  ALTER TABLE tasks ADD COLUMN repeat_of TEXT;
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

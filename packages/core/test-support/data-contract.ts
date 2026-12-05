@@ -5,6 +5,7 @@ import {
   type AtlasDocument,
   createEmptyDocument,
   parseDocument,
+  toLocalDate,
 } from "../src";
 
 /**
@@ -506,6 +507,132 @@ export function describeAtlasData(
           (task) => task.title,
         );
         expect(titles).toEqual(["Someday"]);
+      });
+    });
+
+    describe("repeating tasks", () => {
+      const base = {
+        notes: "Bins out by 8",
+        priority: "high" as const,
+        dueTime: "07:30",
+        projectId: null,
+        examId: null,
+        parentId: null,
+      };
+      const weekly = {
+        frequency: "weekly" as const,
+        interval: 1,
+        weekdays: [],
+        until: null,
+      };
+      const mine = async (title: string) =>
+        (await data.listTasks(workspaceId)).filter(
+          (task) => task.title === title,
+        );
+
+      test("finishing one adds the next, due on the rule's next date, with its subtasks unticked", async () => {
+        const id = randomUUID();
+        await data.createTask({
+          id,
+          workspaceId,
+          ...base,
+          title: "Take the bins out",
+          dueDate: "2030-01-07",
+          repeat: weekly,
+        });
+        await data.createTask({
+          id: randomUUID(),
+          workspaceId,
+          ...base,
+          title: "Recycling too",
+          dueDate: null,
+          dueTime: null,
+          parentId: id,
+        });
+        await data.updateTask((await mine("Recycling too"))[0]?.id ?? "", {
+          status: "done",
+        });
+
+        const done = await data.updateTask(id, { status: "done" });
+
+        expect(done.status).toBe("done");
+        expect(done.repeat).toBeUndefined();
+        const [, next] = await mine("Take the bins out");
+        expect(next).toMatchObject({
+          status: "todo",
+          dueDate: "2030-01-14",
+          dueTime: "07:30",
+          notes: "Bins out by 8",
+          priority: "high",
+          repeat: weekly,
+          repeatOf: id,
+        });
+        const subtasks = (await data.listTasks(workspaceId)).filter(
+          (task) => task.parentId === next?.id,
+        );
+        expect(subtasks).toMatchObject([
+          { title: "Recycling too", status: "todo" },
+        ]);
+
+        // Reopening and finishing again adds nothing more.
+        await data.updateTask(id, { status: "todo" });
+        await data.updateTask(id, { status: "done" });
+        expect(await mine("Take the bins out")).toHaveLength(2);
+      });
+
+      test("a late one skips the dates that have passed", async () => {
+        const id = randomUUID();
+        await data.createTask({
+          id,
+          workspaceId,
+          ...base,
+          title: "Water the plants",
+          dueDate: "2020-01-06",
+          repeat: { ...weekly, frequency: "daily" },
+        });
+
+        await data.updateTask(id, { status: "done" });
+
+        const [, next] = await mine("Water the plants");
+        expect(next?.dueDate).toBe(toLocalDate(new Date()));
+      });
+
+      test("one whose repeat has ended adds nothing", async () => {
+        const id = randomUUID();
+        await data.createTask({
+          id,
+          workspaceId,
+          ...base,
+          title: "Last lesson",
+          dueDate: "2030-01-07",
+          repeat: { ...weekly, until: "2030-01-10" },
+        });
+
+        await data.updateTask(id, { status: "done" });
+
+        expect(await mine("Last lesson")).toHaveLength(1);
+      });
+
+      test("the rule can be changed and removed", async () => {
+        const id = randomUUID();
+        await data.createTask({
+          id,
+          workspaceId,
+          ...base,
+          title: "Pay rent",
+          dueDate: "2030-01-01",
+        });
+
+        const monthly = { ...weekly, frequency: "monthly" as const };
+        expect((await data.updateTask(id, { repeat: monthly })).repeat).toEqual(
+          monthly,
+        );
+        expect((await data.updateTask(id, { title: "Rent" })).repeat).toEqual(
+          monthly,
+        );
+        expect(
+          (await data.updateTask(id, { repeat: null })).repeat,
+        ).toBeUndefined();
       });
     });
 

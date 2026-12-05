@@ -14,6 +14,7 @@ import {
   describeDueDate,
   formatLocalDate,
 } from "./dates";
+import { describeRepeat } from "./recurrence";
 import { scheduleDays } from "./schedule";
 import { buildSearchEntries, searchEntries } from "./search";
 import { minutesToTime, weekdayName } from "./timetables";
@@ -122,6 +123,10 @@ const READ_TOOLS = [
           exam: exams.find((exam) => exam.id === task.examId)?.subject,
           subtaskOf: tasks.find((parent) => parent.id === task.parentId)?.title,
           notes: task.notes || undefined,
+          repeats:
+            task.repeat && task.dueDate
+              ? describeRepeat(task.dueDate, task.repeat, today)
+              : undefined,
         }));
     },
   }),

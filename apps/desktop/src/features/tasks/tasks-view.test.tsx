@@ -262,3 +262,40 @@ test("deleting a project asks first and keeps its tasks", async () => {
     "all",
   );
 });
+
+test("a task with a due date can repeat; ticking it brings the next one", async () => {
+  await openTasks({
+    tasks: [taskNamed("Take the bins out", { dueDate: "2026-11-13" })],
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open Take the bins out" }),
+  );
+
+  setField("Repeat", "weekly");
+  expect(inDialog().getByText("Every week on Fri")).toBeDefined();
+  fireEvent.click(inDialog().getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("img", { name: "Repeats" })).toBeDefined();
+
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Mark Take the bins out as done" }),
+  );
+
+  await waitFor(() =>
+    expect(rowsIn("Upcoming")).toEqual([
+      expect.stringMatching(/^Take the bins out.*20 Nov/),
+    ]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show done (1)" }));
+  expect(rowsIn("Done")).toEqual([expect.stringMatching(/^Take the bins out/)]);
+});
+
+test("a task without a due date says it needs one to repeat", async () => {
+  await openTasks({ tasks: [taskNamed("Someday")] });
+  fireEvent.click(await screen.findByRole("button", { name: "Open Someday" }));
+
+  expect(
+    inDialog().getByText("Give it a due date to make it repeat."),
+  ).toBeDefined();
+  expect(inDialog().queryByLabelText("Repeat")).toBeNull();
+});
