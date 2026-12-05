@@ -2,17 +2,25 @@ import {
   type AtlasData,
   DISPLAY_LOCALE,
   type DocumentSummary,
+  type FileAccess,
   findDocuments,
+  formatFileSize,
   type LibraryScope,
   useCreateDocument,
   useDocuments,
   useFolders,
+  useImportFiles,
   useOrganizeDocument,
 } from "@atlas/core";
 import {
+  File,
   Files,
+  FileText,
   Folder as FolderIcon,
+  Image,
   type LucideIcon,
+  NotebookPen,
+  Paperclip,
   Star,
   Trash2,
 } from "lucide-react";
@@ -36,16 +44,20 @@ const editedFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
 export function LibraryView({
   data,
   workspaceId,
+  files,
   onOpen,
 }: {
   data: AtlasData;
   workspaceId: string;
+  /** Imported files. Without it there is no Import button. */
+  files?: FileAccess;
   onOpen: (documentId: string) => void;
 }) {
   const documents = useDocuments(data, workspaceId);
   const folders = useFolders(data, workspaceId);
   const create = useCreateDocument(data, workspaceId);
   const organize = useOrganizeDocument(data, workspaceId);
+  const importFiles = useImportFiles(data, workspaceId, files);
   const [scope, setScope] = useState<LibraryScope>({ kind: "all" });
   const [inTrash, setInTrash] = useState(false);
   const [query, setQuery] = useState("");
@@ -62,9 +74,28 @@ export function LibraryView({
   const found = findDocuments(documents.data ?? [], activeScope, query);
   const heading =
     folder?.name ??
-    (activeScope.kind === "favorites" ? "Favourites" : "Documents");
+    (activeScope.kind === "favorites"
+      ? "Favourites"
+      : activeScope.kind === "type"
+        ? activeScope.type === "file"
+          ? "Files"
+          : "Notes"
+        : "Documents");
   const error =
-    documents.error ?? folders.error ?? create.error ?? organize.error;
+    documents.error ??
+    folders.error ??
+    create.error ??
+    organize.error ??
+    importFiles.error;
+
+  function importFile() {
+    importFiles.mutate(folder?.id ?? null, {
+      // One file opens straight away; several stay in the list.
+      onSuccess: (added) => {
+        if (added.length === 1 && added[0]) onOpen(added[0].id);
+      },
+    });
+  }
 
   function createDocument() {
     create.mutate(
@@ -126,6 +157,22 @@ export function LibraryView({
             { kind: "favorites" },
             !inTrash && activeScope.kind === "favorites",
           )}
+          {place(
+            "Notes",
+            NotebookPen,
+            { kind: "type", type: "text" },
+            !inTrash &&
+              activeScope.kind === "type" &&
+              activeScope.type === "text",
+          )}
+          {place(
+            "Files",
+            Paperclip,
+            { kind: "type", type: "file" },
+            !inTrash &&
+              activeScope.kind === "type" &&
+              activeScope.type === "file",
+          )}
         </ul>
 
         <p className="mt-6 px-2 text-xs text-muted-foreground">Folders</p>
@@ -169,6 +216,15 @@ export function LibraryView({
                     onClick={() => setFolderDialog("edit")}
                   >
                     Edit folder
+                  </Button>
+                )}
+                {files && (
+                  <Button
+                    variant="outline"
+                    disabled={importFiles.isPending}
+                    onClick={importFile}
+                  >
+                    {importFiles.isPending ? "Importing…" : "Import file…"}
                   </Button>
                 )}
                 <Button disabled={create.isPending} onClick={createDocument}>
@@ -270,6 +326,11 @@ function emptyText(scope: LibraryScope, query: string, total: number): string {
     return "No favourites yet. Star a document to keep it here.";
   }
   if (scope.kind === "folder") return "This folder is empty.";
+  if (scope.kind === "type") {
+    return scope.type === "file"
+      ? "No files yet. Import a PDF, an image or any other file."
+      : "No notes yet. Create one to start writing.";
+  }
   return total === 0
     ? "No documents yet. Create one to start writing."
     : "No documents here.";
@@ -318,6 +379,12 @@ function DocumentRow({
       >
         {title}
       </button>
+      {document.file && (
+        <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          <FileIcon kind={document.file.kind} />
+          {formatFileSize(document.file.size)}
+        </span>
+      )}
       {folderName && (
         <span className="shrink-0 text-muted-foreground">{folderName}</span>
       )}
@@ -325,5 +392,25 @@ function DocumentRow({
         {editedFormat.format(new Date(document.updatedAt))}
       </span>
     </li>
+  );
+}
+
+/** What kind of file a document is, as a small icon. */
+export function FileIcon({
+  kind,
+  className = "size-3.5",
+}: {
+  kind: "pdf" | "image" | "other";
+  className?: string;
+}) {
+  const Icon = kind === "pdf" ? FileText : kind === "image" ? Image : File;
+  const label = kind === "pdf" ? "PDF" : kind === "image" ? "Image" : "File";
+  return (
+    <Icon
+      role="img"
+      aria-label={label}
+      strokeWidth={1.75}
+      className={`${className} shrink-0`}
+    />
   );
 }

@@ -3,6 +3,7 @@ import {
   DISPLAY_LOCALE,
   DOCUMENT_TITLE_MAX_LENGTH,
   type DocumentSummary,
+  type FileAccess,
   type Folder,
   parseDocument,
   useDocumentContent,
@@ -19,6 +20,7 @@ import type { Destination } from "@/features/workspace/destination";
 import { cn } from "@/lib/utils";
 import { DocumentLinks } from "./document-links";
 import { DocumentEditor } from "./editor/document-editor";
+import { FileView } from "./file-view";
 
 const editedAtFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   dateStyle: "medium",
@@ -32,6 +34,7 @@ export function DocumentPane({
   document,
   folders,
   onBack,
+  files,
   onGo,
 }: {
   data: AtlasData;
@@ -41,11 +44,14 @@ export function DocumentPane({
   folders: Folder[];
   /** Returns to the library. */
   onBack: () => void;
+  /** Shows and opens imported files. */
+  files?: FileAccess;
   /** Goes to a task, event or exam the document is linked to. */
   onGo?: (destination: Destination) => void;
 }) {
   const rename = useRenameDocument(data, workspaceId);
   const trash = useTrashDocument(data, workspaceId);
+  const isFile = document.type === "file";
   const content = useDocumentContent(data, document.id);
   const saveContent = useSaveDocumentContent(data, workspaceId);
   const organize = useOrganizeDocument(data, workspaceId);
@@ -135,7 +141,9 @@ export function DocumentPane({
         className="mt-6 w-full bg-transparent font-heading text-4xl tracking-tight outline-none placeholder:text-muted-foreground/50"
       />
       <p className="mt-3 text-sm text-muted-foreground">
-        Last edited {editedAtFormat.format(new Date(document.updatedAt))}
+        {isFile
+          ? `Imported ${editedAtFormat.format(new Date(document.createdAt))}`
+          : `Last edited ${editedAtFormat.format(new Date(document.updatedAt))}`}
       </p>
 
       <DocumentLinks
@@ -151,23 +159,29 @@ export function DocumentPane({
         </p>
       )}
 
-      <div className="mt-6">
-        {parsed?.ok && (
-          <DocumentEditor
-            initial={parsed.document}
-            onSave={(next) =>
-              saveContent.mutateAsync({ id: document.id, content: next })
-            }
-          />
-        )}
-        {parsed && !parsed.ok && (
-          <p className="text-sm text-muted-foreground">
-            {parsed.reason === "newer-version"
-              ? "This document was written with a newer version of ATLAS. Update the app to open it."
-              : "This document's content is damaged and cannot be shown. Its title can still be changed."}
-          </p>
-        )}
-      </div>
+      {document.file && (
+        <FileView document={document} file={document.file} files={files} />
+      )}
+
+      {!isFile && (
+        <div className="mt-6">
+          {parsed?.ok && (
+            <DocumentEditor
+              initial={parsed.document}
+              onSave={(next) =>
+                saveContent.mutateAsync({ id: document.id, content: next })
+              }
+            />
+          )}
+          {parsed && !parsed.ok && (
+            <p className="text-sm text-muted-foreground">
+              {parsed.reason === "newer-version"
+                ? "This document was written with a newer version of ATLAS. Update the app to open it."
+                : "This document's content is damaged and cannot be shown. Its title can still be changed."}
+            </p>
+          )}
+        </div>
+      )}
     </article>
   );
 }

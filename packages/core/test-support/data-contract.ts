@@ -656,6 +656,86 @@ export function describeAtlasData(
       });
     });
 
+    describe("imported files", () => {
+      const fileId = randomUUID();
+      const file = {
+        storedName: `${randomUUID()}.pdf`,
+        originalName: "Syllabus 2026.pdf",
+        size: 48213,
+        kind: "pdf" as const,
+      };
+
+      test("are added as documents that say what was imported", async () => {
+        const created = await data.createFileDocument({
+          id: fileId,
+          workspaceId,
+          title: "Syllabus 2026",
+          file,
+          text: "Week one: introduction",
+        });
+
+        expect(created).toMatchObject({
+          id: fileId,
+          title: "Syllabus 2026",
+          type: "file",
+          folderId: null,
+          file,
+        });
+        expect(
+          (await data.listDocuments(workspaceId)).find(
+            (document) => document.id === fileId,
+          ),
+        ).toMatchObject({ type: "file", file });
+      });
+
+      test("give the text found in them to search", async () => {
+        const texts = await data.listDocumentTexts(workspaceId);
+
+        expect(texts.find((item) => item.id === fileId)?.text).toBe(
+          "Week one: introduction",
+        );
+      });
+
+      test("have no content of their own to save", async () => {
+        await expect(
+          data.saveDocumentContent(fileId, createEmptyDocument()),
+        ).rejects.toThrow("Could not save the document.");
+      });
+
+      test("keep their stored file listed until deleted for good", async () => {
+        expect(await data.listStoredFileNames(workspaceId)).toContain(
+          file.storedName,
+        );
+
+        await data.trashDocument(fileId);
+        expect(await data.listStoredFileNames(workspaceId)).toContain(
+          file.storedName,
+        );
+        expect((await data.listTrash(workspaceId))[0]).toMatchObject({
+          id: fileId,
+          file,
+        });
+
+        await data.deleteDocumentForever(fileId);
+        expect(await data.listStoredFileNames(workspaceId)).not.toContain(
+          file.storedName,
+        );
+      });
+
+      test("refuse a folder that is not there", async () => {
+        await expect(
+          data.createFileDocument({
+            id: randomUUID(),
+            workspaceId,
+            title: "Lost",
+            folderId: randomUUID(),
+            file: { ...file, storedName: `${randomUUID()}.pdf` },
+            text: "",
+          }),
+        ).rejects.toThrow("Could not add the file.");
+      });
+    });
+
     describe("document links", () => {
       const documentId = randomUUID();
       const otherId = randomUUID();

@@ -2,7 +2,10 @@ import { describe, expect, test } from "vitest";
 import type { DocumentSummary } from "./data";
 import {
   daysLeftInTrash,
+  fileKindOf,
   findDocuments,
+  formatFileSize,
+  titleFromFileName,
   trashCutoff,
   validateFolderName,
 } from "./library";
@@ -95,4 +98,39 @@ describe("the trash", () => {
     expect(daysLeftInTrash("2026-11-05T13:00:00.000Z", now)).toBe(1);
     expect(daysLeftInTrash("2026-10-01T00:00:00.000Z", now)).toBe(0);
   });
+});
+
+describe("imported files", () => {
+  test("open in ATLAS when they are PDFs or images", () => {
+    expect(fileKindOf("Syllabus.PDF")).toBe("pdf");
+    expect(fileKindOf("photo.heic")).toBe("image");
+    expect(fileKindOf("slides.pptx")).toBe("other");
+    expect(fileKindOf("README")).toBe("other");
+  });
+
+  test("are named after the file, without its extension", () => {
+    expect(titleFromFileName("Week 3 notes.final.docx")).toBe(
+      "Week 3 notes.final",
+    );
+    expect(titleFromFileName(".env")).toBe(".env");
+  });
+
+  test("say their size the way people do", () => {
+    expect(formatFileSize(512)).toBe("512 B");
+    expect(formatFileSize(48213)).toBe("48 KB");
+    expect(formatFileSize(2_400_000)).toBe("2.4 MB");
+    expect(formatFileSize(3_100_000_000)).toBe("3.1 GB");
+  });
+});
+
+test("the library can show only notes, or only imported files", () => {
+  const note = doc("Plan", "2026-11-10T10:00:00.000Z");
+  const pdf = doc("Syllabus", "2026-11-11T10:00:00.000Z", { type: "file" });
+
+  expect(
+    titles(findDocuments([note, pdf], { kind: "type", type: "file" })),
+  ).toEqual(["Syllabus"]);
+  expect(
+    titles(findDocuments([note, pdf], { kind: "type", type: "text" })),
+  ).toEqual(["Plan"]);
 });

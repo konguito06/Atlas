@@ -819,3 +819,37 @@ describe("links", () => {
     ).rejects.toThrow("Those two are not linked.");
   });
 });
+
+describe("imported files", () => {
+  beforeEach(async () => {
+    await data.createFileDocument({
+      id: "f1",
+      workspaceId,
+      title: "Syllabus",
+      file: {
+        storedName: "abc.pdf",
+        originalName: "Syllabus 2026.pdf",
+        size: 1000,
+        kind: "pdf",
+      },
+      text: "Week one: introduction",
+    });
+  });
+
+  test("are listed as files and read through the text found in them", async () => {
+    expect(await run("list_documents", {})).toMatchObject({
+      documents: [{ id: "f1", importedFile: "pdf: Syllabus 2026.pdf" }],
+    });
+    expect(await run("read_document", { id: "f1" })).toMatchObject({
+      title: "Syllabus",
+      importedFile: "Syllabus 2026.pdf",
+      text: "Week one: introduction",
+    });
+  });
+
+  test("cannot be written in", async () => {
+    await expect(
+      run("write_document", { id: "f1", mode: "append", content: "More" }),
+    ).rejects.toThrow("That is an imported file, which cannot be written in.");
+  });
+});

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { AtlasData, DocumentSummary } from "./data";
 import type { AtlasDocument } from "./document";
-import { type Folder, trashCutoff } from "./library";
+import type { FileAccess } from "./files";
+import { type Folder, titleFromFileName, trashCutoff } from "./library";
 
 const workspacesKey = ["workspaces"] as const;
 const documentsKey = (workspaceId: string) =>
@@ -128,24 +129,71 @@ const TRASH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Deletes for good what has been in the trash longer than it keeps
- * documents: once when the app opens, then every hour while it stays open.
+ * documents, then removes imported files no document uses any more: once
+ * when the app opens, then every hour while it stays open.
  */
-export function useTrashCleanup(data: AtlasData, workspaceId: string) {
+export function useTrashCleanup(
+  data: AtlasData,
+  workspaceId: string,
+  files?: FileAccess,
+) {
   const queryClient = useQueryClient();
   useEffect(() => {
-    function clean() {
-      data
-        .emptyTrash(workspaceId, { deletedBefore: trashCutoff(new Date()) })
-        .then(() =>
-          queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) }),
-        )
-        // Nothing to tell the person: the next run tries again.
-        .catch(() => {});
+    async function clean() {
+      await data.emptyTrash(workspaceId, {
+        deletedBefore: trashCutoff(new Date()),
+      });
+      await queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) });
+      if (files) {
+        await files.removeUnused(await data.listStoredFileNames(workspaceId));
+      }
     }
-    clean();
-    const timer = setInterval(clean, TRASH_CLEANUP_INTERVAL_MS);
+    // Nothing to tell the person: the next run tries again.
+    const run = () => void clean().catch(() => {});
+    run();
+    const timer = setInterval(run, TRASH_CLEANUP_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [data, workspaceId, queryClient]);
+  }, [data, workspaceId, files, queryClient]);
+}
+
+/**
+ * Lets the person choose files and adds each as a document, named after
+ * the file, in the given folder. Resolves to the documents added.
+ */
+export function useImportFiles(
+  data: AtlasData,
+  workspaceId: string,
+  files: FileAccess | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (folderId: string | null) => {
+      if (!files) throw new Error("Files cannot be imported here.");
+      const picked = await files.pick();
+      const added: DocumentSummary[] = [];
+      for (const file of picked) {
+        const { text, ...stored } = file;
+        added.push(
+          await data.createFileDocument({
+            id: crypto.randomUUID(),
+            workspaceId,
+            title: titleFromFileName(file.originalName) || "File",
+            folderId,
+            file: stored,
+            text,
+          }),
+        );
+      }
+      return added;
+    },
+    onSuccess: (added) => {
+      if (added.length === 0) return;
+      queryClient.setQueryData<DocumentSummary[]>(
+        documentsKey(workspaceId),
+        (documents = []) => [...[...added].reverse(), ...documents],
+      );
+    },
+  });
 }
 
 /** A document's stored content, read fresh each time it is opened. */

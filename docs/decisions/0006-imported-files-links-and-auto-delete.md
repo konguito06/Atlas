@@ -37,8 +37,8 @@ Documents can only hold rich-text notes written in ATLAS. Much of what a day nee
 ## Consequences
 
 - `AtlasData` gains import, links, auto-delete and trash operations. That needs a migration, the shared contract tests and the desktop fake to change too.
-- Native code (`src-tauri`) copies files into the data folder, deletes them and opens them in their own app. The web view reads a file through the Tauri asset protocol, limited to the files folder.
-- PDF text extraction needs a library or native PDFKit; which one is chosen when this is built. PDFs that are only scans have no text without OCR (macOS Vision), which is left for later.
+- Native code (`src-tauri/src/files.rs`) shows the file chooser, copies files into the data folder, opens them in their own app and removes unused ones. The web view never receives a path from the Mac, only stored names, and reads a file through the Tauri asset protocol, limited to the files folder. Stored files are removed when no document uses them, at start-up and hourly, never within an hour of being copied in.
+- PDF text is extracted with pdf.js in the web view, when a file is imported (decided 2026-12-05). Native extractors in Rust were rejected because the release build aborts on any panic, and they are known to panic on unusual PDFs; in the web view a PDF that cannot be read simply has no text. PDFs that are only scans have no text without OCR (macOS Vision), which is left for later.
 - Imported files use disk space outside the database. The library should show how much.
 - The trash also limits the cost of a mistaken assistant delete for documents (decision 0005). Other kinds of item still need their own undo.
 - Sync (later) will need to carry files as well as rows.

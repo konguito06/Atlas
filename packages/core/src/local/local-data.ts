@@ -6,7 +6,7 @@ import {
 } from "../document";
 import type { CalendarEvent } from "../events";
 import type { Exam } from "../exams";
-import type { DocumentType, Folder } from "../library";
+import type { DocumentType, FileKind, Folder } from "../library";
 import type { DocumentLink, LinkKind } from "../links";
 import type {
   Project,
@@ -34,6 +34,10 @@ interface DocumentRow {
   folder_id: string | null;
   created_at: string;
   updated_at: string;
+  file_stored_name: string | null;
+  file_original_name: string | null;
+  file_size: number | null;
+  file_kind: string | null;
 }
 
 interface TrashedRow extends DocumentRow {
@@ -103,7 +107,7 @@ interface EntryRow {
 }
 
 const DOCUMENT_COLUMNS =
-  "id, title, type, favorite, folder_id, created_at, updated_at";
+  "id, title, type, favorite, folder_id, created_at, updated_at, file_stored_name, file_original_name, file_size, file_kind";
 const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
   "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, completed_at, created_at";
@@ -124,6 +128,16 @@ function toDocument(row: DocumentRow): DocumentSummary {
     folderId: row.folder_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.type === "file" && row.file_stored_name
+      ? {
+          file: {
+            storedName: row.file_stored_name,
+            originalName: row.file_original_name ?? row.file_stored_name,
+            size: row.file_size ?? 0,
+            kind: (row.file_kind ?? "other") as FileKind,
+          },
+        }
+      : {}),
   };
 }
 
@@ -269,6 +283,39 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       );
     },
 
+    async createFileDocument({ id, folderId = null, title, file, text }) {
+      const message = "Could not add the file.";
+      if (folderId) await one(message, "folders", "id", folderId);
+      const timestamp = now();
+      await write(
+        message,
+        "INSERT INTO documents (id, title, type, content, folder_id, file_stored_name, file_original_name, file_size, file_kind, file_text, created_at, updated_at) VALUES (?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+          id,
+          title,
+          JSON.stringify(createEmptyDocument()),
+          folderId,
+          file.storedName,
+          file.originalName,
+          file.size,
+          file.kind,
+          text,
+          timestamp,
+          timestamp,
+        ],
+      );
+      return toDocument(
+        await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async listStoredFileNames() {
+      const rows = await db.select<{ file_stored_name: string }>(
+        "SELECT file_stored_name FROM documents WHERE file_stored_name IS NOT NULL",
+      );
+      return rows.map((row) => row.file_stored_name);
+    },
+
     async renameDocument(id, title) {
       const message = "Could not rename the document.";
       await write(
@@ -363,6 +410,12 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
 
     async saveDocumentContent(id, content) {
       const message = "Could not save the document.";
+      // An imported file has no content of its own to save.
+      const [row] = await db.select<{ type: string }>(
+        "SELECT type FROM documents WHERE id = ?",
+        [id],
+      );
+      if (row?.type !== "text") throw new Error(message);
       await write(
         message,
         "UPDATE documents SET content = ?, updated_at = ? WHERE id = ?",
@@ -486,10 +539,17 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
     },
 
     async listDocumentTexts() {
-      const rows = await db.select<{ id: string; content: string }>(
-        "SELECT id, content FROM documents WHERE deleted_at IS NULL",
+      const rows = await db.select<{
+        id: string;
+        type: string;
+        content: string;
+        file_text: string | null;
+      }>(
+        "SELECT id, type, content, file_text FROM documents WHERE deleted_at IS NULL",
       );
       return rows.map((row) => {
+        if (row.type === "file")
+          return { id: row.id, text: row.file_text ?? "" };
         let parsed: ReturnType<typeof parseDocument> | undefined;
         try {
           parsed = parseDocument(JSON.parse(row.content));

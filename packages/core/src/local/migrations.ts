@@ -182,6 +182,17 @@ const MIGRATIONS: string[] = [
 
   CREATE INDEX document_links_target ON document_links (kind, target_id);
   `,
+  // Imported files: the document records what was imported and the text
+  // found in it; the file itself is kept in a folder beside the database.
+  `
+  ALTER TABLE documents ADD COLUMN file_stored_name TEXT;
+  ALTER TABLE documents ADD COLUMN file_original_name TEXT;
+  ALTER TABLE documents ADD COLUMN file_size INTEGER
+    CHECK (file_size IS NULL OR file_size >= 0);
+  ALTER TABLE documents ADD COLUMN file_kind TEXT
+    CHECK (file_kind IS NULL OR file_kind IN ('pdf', 'image', 'other'));
+  ALTER TABLE documents ADD COLUMN file_text TEXT;
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

@@ -1,7 +1,7 @@
 import type { AtlasDocument } from "./document";
 import type { EventsData } from "./events";
 import type { ExamsData } from "./exams";
-import type { DocumentType, FoldersData } from "./library";
+import type { DocumentType, FoldersData, StoredFile } from "./library";
 import type { LinksData } from "./links";
 import type { TasksData } from "./tasks";
 import type { TimetablesData } from "./timetables";
@@ -25,6 +25,8 @@ export interface DocumentSummary {
   createdAt: string;
   /** When its title or content last changed; organising it does not count. */
   updatedAt: string;
+  /** Present on an imported file (type "file"): what was imported. */
+  file?: StoredFile;
 }
 
 /** A document in the trash. */
@@ -60,6 +62,24 @@ export interface AtlasData
     /** File it in a folder straight away. */
     folderId?: string | null;
   }): Promise<DocumentSummary>;
+  /**
+   * Adds an imported file as a document, with the text found in it (a PDF's
+   * words) for search and the assistant. The file itself is copied first,
+   * outside the database.
+   */
+  createFileDocument(input: {
+    id: string;
+    workspaceId: string;
+    title: string;
+    folderId?: string | null;
+    file: StoredFile;
+    text: string;
+  }): Promise<DocumentSummary>;
+  /**
+   * The stored names of every imported file a document still uses, in the
+   * trash or not. Any other file in the files folder can be removed.
+   */
+  listStoredFileNames(workspaceId: string): Promise<string[]>;
   /** Marks it as a favourite or files it; null takes it out of its folder. */
   organizeDocument(
     id: string,

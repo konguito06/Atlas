@@ -8,7 +8,9 @@ import {
   type DocumentSummary,
   documentToPlainText,
   type Exam,
+  type FileAccess,
   type Folder,
+  type ImportedFile,
   type Project,
   parseDocument,
   type Task,
@@ -45,6 +47,8 @@ interface FakeSeed {
   folders?: Folder[];
   /** Stored content by document id; anything missing is an empty document. */
   contents?: Record<string, unknown>;
+  /** The words found in imported files, by document id. */
+  fileTexts?: Record<string, string>;
   tasks?: Task[];
   exams?: Exam[];
   events?: CalendarEvent[];
@@ -133,6 +137,7 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   };
   let folders = [...(seed.folders ?? [])];
   const contents: Record<string, unknown> = { ...seed.contents };
+  const fileTexts: Record<string, string> = { ...seed.fileTexts };
   let tasks = [...(seed.tasks ?? [])];
   let exams = [...(seed.exams ?? [])];
   let events = [...(seed.events ?? [])];
@@ -154,6 +159,20 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       documents = [created, ...documents];
       return created;
     },
+    createFileDocument: async ({ id, title, folderId = null, file, text }) => {
+      const created = documentNamed(title, id, {
+        type: "file",
+        folderId,
+        file,
+      });
+      documents = [created, ...documents];
+      fileTexts[id] = text;
+      return created;
+    },
+    listStoredFileNames: async () =>
+      [...documents, ...trash].flatMap((document) =>
+        document.file ? [document.file.storedName] : [],
+      ),
     renameDocument: async (id, title) => {
       if (failing.includes("rename")) {
         throw new Error("Could not rename the document.");
@@ -204,14 +223,15 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     getDocumentContent: async (id) => contents[id] ?? createEmptyDocument(),
     saveDocumentContent: async (id, content) => {
       const current = documents.find((document) => document.id === id);
-      if (!current || failing.includes("saveContent")) {
+      if (current?.type !== "text" || failing.includes("saveContent")) {
         throw new Error("Could not save the document.");
       }
       contents[id] = content;
       return current;
     },
     listDocumentTexts: async () =>
-      documents.map(({ id }) => {
+      documents.map(({ id, type }) => {
+        if (type === "file") return { id, text: fileTexts[id] ?? "" };
         const parsed = parseDocument(contents[id] ?? createEmptyDocument());
         return {
           id,
@@ -473,6 +493,31 @@ export function fakeAssistantAccess(
 }
 
 /**
+ * Imported files kept in memory. `picks` are what the file chooser returns,
+ * one list per time it is shown; `opened` and `removed` record the calls.
+ */
+export function fakeFileAccess(picks: ImportedFile[][] = []) {
+  const opened: string[] = [];
+  let kept: string[] | undefined;
+  const access: FileAccess & {
+    opened: string[];
+    kept: () => string[] | undefined;
+  } = {
+    pick: async () => picks.shift() ?? [],
+    url: async (storedName) => `https://files.test/${storedName}`,
+    open: async (storedName) => {
+      opened.push(storedName);
+    },
+    removeUnused: async (keep) => {
+      kept = keep;
+    },
+    opened,
+    kept: () => kept,
+  };
+  return access;
+}
+
+/**
  * Renders the whole app over the given data. Pass an engine for an app
  * whose assistant is connected, an access to control the connection, or
  * nothing for one whose assistant has no key yet.
@@ -480,6 +525,7 @@ export function fakeAssistantAccess(
 export function renderApp(
   data: AtlasData,
   assistant: AssistantEngine | AssistantAccess = fakeAssistantAccess(),
+  files: FileAccess = fakeFileAccess(),
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -490,6 +536,7 @@ export function renderApp(
       assistant={
         "reply" in assistant ? fakeAssistantAccess(assistant) : assistant
       }
+      files={files}
       queryClient={queryClient}
     />,
   );

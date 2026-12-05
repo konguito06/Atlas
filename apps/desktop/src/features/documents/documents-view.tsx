@@ -1,4 +1,9 @@
-import { type AtlasData, useDocuments, useFolders } from "@atlas/core";
+import {
+  type AtlasData,
+  type FileAccess,
+  useDocuments,
+  useFolders,
+} from "@atlas/core";
 import { useState } from "react";
 import type { Destination } from "@/features/workspace/destination";
 import { DocumentPane } from "./document-pane";
@@ -9,12 +14,15 @@ export function DocumentsView({
   data,
   workspaceId,
   initialDocumentId,
+  files,
   onGo,
 }: {
   data: AtlasData;
   workspaceId: string;
   /** The document to show first, when arriving from a link to it. */
   initialDocumentId?: string;
+  /** Imported files. Without it nothing can be imported or shown. */
+  files?: FileAccess;
   /** Goes to a task, event or exam a document is linked to. */
   onGo?: (destination: Destination) => void;
 }) {
@@ -35,9 +43,15 @@ export function DocumentsView({
       document={open}
       folders={folders.data ?? []}
       onBack={() => setOpenId(undefined)}
+      files={files}
       onGo={onGo}
     />
   ) : (
-    <LibraryView data={data} workspaceId={workspaceId} onOpen={setOpenId} />
+    <LibraryView
+      data={data}
+      workspaceId={workspaceId}
+      files={files}
+      onOpen={setOpenId}
+    />
   );
 }

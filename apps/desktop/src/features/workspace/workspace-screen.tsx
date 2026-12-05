@@ -1,6 +1,7 @@
 import {
   type AssistantAccess,
   type AtlasData,
+  type FileAccess,
   groupTasks,
   toLocalDate,
   useAssistantAccess,
@@ -26,9 +27,11 @@ import { pageForShortcut, SIDEBAR_MODES, Sidebar } from "./sidebar";
 export function WorkspaceScreen({
   data,
   assistant,
+  files,
 }: {
   data: AtlasData;
   assistant?: AssistantAccess;
+  files?: FileAccess;
 }) {
   const workspaces = useWorkspaces(data);
 
@@ -49,17 +52,24 @@ export function WorkspaceScreen({
     );
   }
   return (
-    <WorkspaceLayout data={data} assistant={assistant} workspace={workspace} />
+    <WorkspaceLayout
+      data={data}
+      assistant={assistant}
+      files={files}
+      workspace={workspace}
+    />
   );
 }
 
 function WorkspaceLayout({
   data,
   assistant,
+  files,
   workspace,
 }: {
   data: AtlasData;
   assistant?: AssistantAccess;
+  files?: FileAccess;
   workspace: Workspace;
 }) {
   // Where the app is, and how many moves it took to get there. The count
@@ -82,7 +92,7 @@ function WorkspaceLayout({
     "expanded",
   );
   const connection = useAssistantAccess(assistant, data, workspace.id);
-  useTrashCleanup(data, workspace.id);
+  useTrashCleanup(data, workspace.id, files);
   const tasks = useTasks(data, workspace.id);
   const today = toLocalDate(useNow());
   const due = groupTasks(tasks.data ?? [], today);
@@ -175,6 +185,7 @@ function WorkspaceLayout({
                 data={data}
                 workspaceId={workspace.id}
                 initialDocumentId={place.documentId}
+                files={files}
                 onGo={go}
               />
             )}

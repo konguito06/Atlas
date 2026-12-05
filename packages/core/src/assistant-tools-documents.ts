@@ -166,6 +166,9 @@ export const DOCUMENT_TOOLS = [
           title: document.title || "Untitled",
           folder: folderName(document.folderId),
           favourite: document.favorite || undefined,
+          importedFile: document.file
+            ? `${document.file.kind === "other" ? "file" : document.file.kind}: ${document.file.originalName}`
+            : undefined,
           edited: document.updatedAt.slice(0, 10),
           linkedTo: linkList(
             links.filter((link) => link.documentId === document.id),
@@ -180,10 +183,24 @@ export const DOCUMENT_TOOLS = [
     name: "read_document",
     doing: "Reading a document",
     description:
-      "The contents of one document as Markdown, by the id that search_workspace or list_documents returned. Long documents are cut short.",
+      "The contents of one document as Markdown, by the id that search_workspace or list_documents returned; for an imported PDF, the text found in it. Long documents are cut short.",
     input: z.object({ id }),
     async run({ id: documentId }, context) {
       const summary = await findDocument(context, documentId);
+      if (summary.file) {
+        const words =
+          (await context.data.listDocumentTexts(context.workspaceId)).find(
+            (item) => item.id === documentId,
+          )?.text ?? "";
+        return {
+          title: summary.title || "Untitled",
+          importedFile: summary.file.originalName,
+          text: words
+            ? words.slice(0, DOCUMENT_TEXT_LIMIT)
+            : "This imported file has no text that can be read (it may be an image, a scan or another kind of file).",
+          cutShort: words.length > DOCUMENT_TEXT_LIMIT,
+        };
+      }
       const parsed = parseDocument(
         await context.data.getDocumentContent(documentId),
       );
@@ -265,7 +282,12 @@ export const DOCUMENT_TOOLS = [
       return `Rewrite ${quoted(summary.title)}: it has ${words(current)} now and will have ${words(next)}`;
     },
     async run({ id: documentId, mode, content }, context) {
-      await findDocument(context, documentId);
+      const summary = await findDocument(context, documentId);
+      if (summary.file) {
+        throw new Error(
+          "That is an imported file, which cannot be written in. Create a note instead.",
+        );
+      }
       const current = await editableContent(context, documentId);
       const next = markdownToDocument(content);
       if (

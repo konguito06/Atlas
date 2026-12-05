@@ -6,12 +6,67 @@ import type { Validated } from "./dates";
 // document contains is in document.ts.
 
 /**
- * The kinds of document ATLAS can open. Only rich text exists so far; each
- * later kind (spreadsheet, presentation, code) gets its own editor and its
- * own content format, and is added here when that editor exists.
+ * The kinds of document ATLAS holds: notes written in it ("text"), and files
+ * imported from elsewhere ("file", decision 0006). Each later kind
+ * (spreadsheet, presentation, code) gets its own editor and its own content
+ * format, and is added here when that editor exists.
  */
-export const DOCUMENT_TYPES = ["text"] as const;
+export const DOCUMENT_TYPES = ["text", "file"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
+/** PDFs and images open inside ATLAS; any other file opens in its own app. */
+export const FILE_KINDS = ["pdf", "image", "other"] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+
+const IMAGE_EXTENSIONS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "heic",
+  "svg",
+  "bmp",
+  "tiff",
+  "avif",
+]);
+
+/** How a file opens, from its name. */
+export function fileKindOf(name: string): FileKind {
+  const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  if (extension === "pdf") return "pdf";
+  return IMAGE_EXTENSIONS.has(extension) ? "image" : "other";
+}
+
+/** An imported file, as the device keeps it. */
+export interface StoredFile {
+  /** Its name in ATLAS's own files folder, which ATLAS chose. */
+  storedName: string;
+  /** What it was called where it came from. */
+  originalName: string;
+  /** Bytes. */
+  size: number;
+  kind: FileKind;
+}
+
+/** "2.4 MB", "830 KB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1000;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+}
+
+/** The name of a file without its extension, as a document title. */
+export function titleFromFileName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return (dot > 0 ? name.slice(0, dot) : name).trim();
+}
 
 export const FOLDER_NAME_MAX_LENGTH = 100;
 
@@ -43,6 +98,7 @@ export function validateFolderName(name: string): Validated<string> {
 export type LibraryScope =
   | { kind: "all" }
   | { kind: "favorites" }
+  | { kind: "type"; type: DocumentType }
   | { kind: "folder"; folderId: string };
 
 /**
@@ -60,9 +116,9 @@ export function findDocuments(
     .filter(
       (document) =>
         scope.kind === "all" ||
-        (scope.kind === "favorites"
-          ? document.favorite
-          : document.folderId === scope.folderId),
+        (scope.kind === "favorites" && document.favorite) ||
+        (scope.kind === "type" && document.type === scope.type) ||
+        (scope.kind === "folder" && document.folderId === scope.folderId),
     )
     .filter((document) => {
       const title = document.title.toLocaleLowerCase();

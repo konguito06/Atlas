@@ -11,6 +11,7 @@ export * from "./document";
 export * from "./document-markdown";
 export * from "./events";
 export * from "./exams";
+export * from "./files";
 export * from "./library";
 export * from "./links";
 export * from "./local/local-data";
