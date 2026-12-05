@@ -157,7 +157,7 @@ Work incrementally: one feature at a time, never every feature at once. For each
 6. Test desktop behavior, and mobile behavior once the feature exists there.
 7. Verify synchronization and security.
 
-Update the documentation whenever an architectural decision changes.
+Update the documentation whenever an architectural decision changes. `README.md` documents every user-facing detail of the app (sections, behaviour, shortcuts, limits, data, the assistant's abilities) and how to develop it: update it in the same commit as any change to those.
 
 ## Commits
 

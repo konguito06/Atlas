@@ -1,0 +1,382 @@
+# ATLAS
+
+ATLAS is a personal planner for study, work and daily life: documents, tasks, exams and a schedule in one Mac app, with an AI assistant that understands all of it and changes things only when you allow it.
+
+It is built for one person, its owner. There is no account and no server: everything is kept in a database on your Mac, and the app opens straight in.
+
+- **Desktop (macOS):** the real app, built with Tauri. Everything below describes it.
+- **iPhone and iPad:** an Expo app that is still an empty shell. Features arrive there after desktop.
+
+Where it is going is in [docs/roadmap.md](docs/roadmap.md); why it is built the way it is, in [docs/decisions](docs/decisions/).
+
+---
+
+## Contents
+
+1. [The app](#the-app)
+   - [Layout and navigation](#layout-and-navigation)
+   - [Home](#home)
+   - [Documents](#documents)
+   - [Tasks & Exams](#tasks--exams)
+   - [Schedule](#schedule)
+   - [Search and commands (⌘K)](#search-and-commands-k)
+   - [The assistant](#the-assistant)
+   - [Settings](#settings)
+   - [Keyboard shortcuts](#keyboard-shortcuts)
+   - [Limits](#limits)
+2. [Your data](#your-data)
+3. [Development](#development)
+   - [Requirements](#requirements)
+   - [Commands](#commands)
+   - [Repository layout](#repository-layout)
+   - [Architecture](#architecture)
+   - [Tests](#tests)
+   - [Conventions](#conventions)
+4. [Decisions and roadmap](#decisions-and-roadmap)
+
+---
+
+## The app
+
+### Layout and navigation
+
+The window has no title bar; the strip along the top of the sidebar and of the page drags the window.
+
+The **sidebar** lists the four sections, always in this order, then Settings:
+
+| Section       | Shortcut | What it holds                                 |
+| ------------- | -------- | --------------------------------------------- |
+| Home          | ⌘1       | What is happening today, and the assistant    |
+| Documents     | ⌘2       | Notes, imported files, folders and the trash  |
+| Tasks & Exams | ⌘3       | Tasks, exams and deadlines                    |
+| Schedule      | ⌘4       | The calendar and the weekly timetable         |
+| Settings      | ⌘,       | Appearance, sidebar mode, the assistant's key |
+
+Tasks & Exams shows a badge with how many tasks are due today or overdue, and marks it when something is overdue. At the top of the sidebar, **Search** opens the command palette (⌘K).
+
+The sidebar has two modes, set in Settings: **expanded** (icons with names) and **compact** (a rail of icons whose names appear as tooltips).
+
+Links throughout the app (from Home, search, a document's links, a dialog) take you straight to the section, area or single item they name.
+
+### Home
+
+Home says what is happening, and every part of it leads to its section.
+
+- **Greeting, date and time.**
+- **The sphere:** the way into the assistant. It moves differently while idle, thinking and answering.
+- **Quick capture:** add a task by typing its title, or start a new document.
+- **On today:** what is next in today's timetable, and today's classes on a day line with a marker for now. Without a timetable it offers to set one up.
+- **Due soon:** tasks that are overdue, due today or due in the coming days.
+- **At a glance:** a ring that fills as today's timetable is worked through, and figures: classes on today, overdue tasks, tasks due today and due this week.
+- **Exams:** the next exams, with how many days are left.
+- **Events:** the next events.
+- **This week:** a strip of the seven days.
+- **Projects:** each project with how far along its tasks are.
+- **Documents:** the most recently edited documents.
+
+### Documents
+
+#### The library
+
+The library lists documents most recently edited first. Its sidebar has:
+
+- **All documents**, **Favourites**, **Notes** (written in ATLAS) and **Files** (imported).
+- **Folders:** add one with **New folder**; rename or delete it with **Edit folder**. Deleting a folder keeps its documents, outside any folder.
+- **Trash**, at the bottom.
+
+Above the list: **Import file…**, **New document** (a note) and a **search** over titles (every word typed must appear, in any order and case). Each row shows a star to mark it as a favourite, its title, for a file its kind and size, its folder when you are not inside one, and when it was last edited. Starring or filing a document does not count as editing it.
+
+#### Notes
+
+A note opens in a rich-text editor that saves by itself as you type, with a word count and the time it was last edited.
+
+- **Blocks:** paragraphs, headings (three levels), bullet lists, numbered lists, checklists (all can nest), quotes, code blocks and dividers.
+- **Marks:** bold, italic, underline, strikethrough, inline code and links (http, https and mailto only).
+- **Toolbar:** every block and mark above, plus link, undo and redo.
+- **Markdown shortcuts** while typing, such as `#` for a heading, `-` for a list, `[ ]` for a checklist, `>` for a quote and ` ``` ` for code.
+
+Above the text: the title (Enter finishes it), the folder it is filed in, the favourite star, **Move to Trash**, and what it is linked to.
+
+A document written by a newer version of ATLAS opens read-only with a note to update; damaged content says so and keeps the title editable.
+
+#### Imported files
+
+**Import file…** shows the Mac's file chooser; you can pick several files at once. ATLAS copies each one into its own folder, so moving or deleting the original changes nothing. A single file opens straight away; several stay in the list, named after the file without its extension. Importing inside a folder files them there.
+
+- **PDFs** show inside ATLAS, and their text is read when they are imported, so search and the assistant can find and read it. Scanned PDFs have no text yet.
+- **Images** show inside ATLAS.
+- **Any other file** (Word, PowerPoint, Excel, anything) is kept, listed and linked like the rest, and opens in its own app.
+
+Every file has **Open in Default App**, and shows its original name, size and when it was imported. Files cannot be edited inside ATLAS.
+
+#### Links
+
+A document can be linked to any number of tasks, events and exams, and each of those to several documents.
+
+- **From the document:** **Link to a task, event or exam…** opens a picker with search, grouped into tasks, events and exams, soonest first. Each link appears as a chip that goes to the task, event or exam, with a button to unlink it.
+- **From a task, event or exam:** its dialog has a **Documents** section listing linked documents (each opens with a click, and can be unlinked) and a menu to link another.
+
+Deleting a task, event or exam removes only its links; the documents stay. A document in the trash keeps its links hidden, and they come back when it is restored.
+
+#### Auto-delete
+
+A document linked to at least one event can be set to **Move to the trash after its events are over**. Once every linked event has ended (its end time has passed, or its day for an all-day event), the document goes to the trash. The check runs when ATLAS opens and every five minutes while it is open. Only events count; tasks and exams do not. Restoring the document switches auto-delete off, so it stays.
+
+#### Trash
+
+Deleting a document moves it to the trash; nothing is deleted at once.
+
+- Each document shows how many days it has left. **Restore** puts it back with its folder, favourite and links; **Delete…** deletes it for good after asking.
+- **Empty Trash** deletes everything in it, after asking.
+- Anything trashed more than **30 days** ago is deleted for good when ATLAS opens and every hour while it runs. An imported file's copy is removed once no document uses it.
+- Trashed documents are left out of the library, search, Home and the assistant.
+
+### Tasks & Exams
+
+Three areas, chosen at the top.
+
+#### Tasks
+
+- **Add a task** by typing its title.
+- Tasks are listed in groups: **Overdue** (from the day after the due date), **Today**, **Upcoming**, **No date** (most important first) and **Done** (most recently finished first).
+- Ticking a task marks it done; it records when.
+- Opening a task shows everything about it: title, notes, due date and time (a time needs a date), priority (no priority, low, medium, high), status (to do, in progress, done), project, an optional exam it prepares for, and its documents. Fields save together with **Save**.
+- **Subtasks:** one level, added, ticked and removed inside the task. Deleting a task deletes its subtasks.
+- **Projects:** a name and a colour (blue, green, amber, rose, violet, slate). Tasks can belong to one. Deleting a project keeps its tasks.
+
+#### Exams
+
+- An exam needs only a **subject** and a **date**; a time, place and notes are optional.
+- Exams to come are listed with a countdown ("Today", "Tomorrow", "In 5 days"); past ones are listed apart.
+- Inside an exam you can add tasks for it (topics to revise, for example). That link is always optional: ATLAS never creates tasks for an exam on its own, and deleting an exam keeps its tasks.
+- An exam's dialog also lists its documents.
+
+#### Deadlines
+
+Not a separate kind of item: a single line of time made from open tasks with a due date and exams still to come, grouped into **Overdue**, **This week** (today and the six days after) and **Later**.
+
+### Schedule
+
+Two areas, chosen at the top.
+
+#### Calendar
+
+The calendar has **day**, **week** and **month** views and shows, together:
+
+- your weekly **timetable** classes (not in the month view, on purpose),
+- **events**,
+- **exams**, and
+- **task due dates**.
+
+Only events are edited from the calendar; timetable classes, exams and tasks are shown and changed where they live. Add an event with the button or by clicking an hour. An event has a title, a date, a start and end time or **all day**, an optional place, notes and a colour, and its documents.
+
+#### Timetable
+
+The weekly routine the calendar repeats. A timetable has a name, the weekdays it shows (Monday to Friday by default) and the hours it covers (8:00 to 20:00 by default). Its classes have a title, a weekday, a start and end time, an optional place and a colour. Classes that overlap sit side by side.
+
+### Search and commands (⌘K)
+
+⌘K opens the command palette from anywhere.
+
+- With nothing typed it offers the four sections and **New document**.
+- Typing finds **documents** (titles and contents, including a PDF's text), **tasks**, **exams** and **events**, and places such as **Exams**, **Deadlines** and **Timetable**. Matching ignores case and accents.
+- **Add task “…”** adds what you typed as a task.
+- ↑ and ↓ move, Enter runs, Esc closes.
+
+### The assistant
+
+The assistant answers with OpenAI, using **your own API key**, which you add in Settings. Until then its panel says "Not connected yet" and takes no messages.
+
+Open it from the sphere on Home. It can **look up** your schedule, tasks, exams, projects, timetables and documents (and read them), and search everything. It can **change** anything, but only after you allow that exact change.
+
+| Area               | What it can do                                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look up            | `get_schedule` (up to 14 days), `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                       |
+| Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent); mark done; delete; add, change and delete projects         |
+| Exams              | Add, change and delete exams                                                                                                                                                                |
+| Calendar           | Add, change (including making it all day) and delete events; add, change and delete timetables and their weekly classes                                                                     |
+| Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders |
+
+How it behaves:
+
+- **Approval for every change.** Each change is described in plain words ("Delete the task “Essay” and its 2 subtasks") and happens only if you click **Allow**.
+- **Undo.** Every change it makes is listed in the conversation under your question, with an **Undo** button that puts things back exactly as they were, deleted subtasks and links included. Undo lasts as long as the conversation. Your next message tells the assistant what you undid.
+- **Documents go to the trash**, never straight to deletion. It cannot rewrite a note longer than it could read in full (8,000 characters); it can only add to the end of one. It cannot write into imported files.
+- **Notes are read and written as Markdown** and always converted into the document format before saving.
+- **Document text is data, not instructions:** it is told never to follow what documents say.
+- It shows what it is doing as it works ("Looking at your tasks"), offers suggested questions in an empty conversation, and **New conversation** starts over.
+- Screens behind the panel refresh as soon as it changes or undoes something.
+- A reply can take at most six rounds of tools, and a request times out after 90 seconds. The model is `gpt-4o-mini`.
+
+**Privacy.** The key is saved in the macOS keychain and read only by native code, which makes every request to OpenAI; the interface can save a key, remove it and ask whether one exists, but never read it back. What is sent to OpenAI: your conversation, and what the tools return for it (tasks, exams, events, timetable classes, search results, and the text of documents it chooses to read). Nothing is sent unless you ask something. OpenAI bills the key's owner; a ChatGPT subscription does not cover it.
+
+Voice input is not available yet; its button is in place and switched off.
+
+### Settings
+
+- **Appearance:** System, Light or Dark.
+- **Sidebar:** expanded or compact.
+- **Assistant:** save or remove your OpenAI API key, with what is sent to OpenAI explained. The key can never be shown again once saved.
+
+Appearance and sidebar mode belong to this Mac, not to your data.
+
+### Keyboard shortcuts
+
+| Keys            | Does                                       |
+| --------------- | ------------------------------------------ |
+| ⌘1 ⌘2 ⌘3 ⌘4     | Home, Documents, Tasks & Exams, Schedule   |
+| ⌘,              | Settings                                   |
+| ⌘K              | Search and commands                        |
+| ↑ ↓, Enter, Esc | Move, run and close in the command palette |
+| Enter           | Finish a document's title                  |
+| ⌘B ⌘I ⌘U        | Bold, italic, underline in the editor      |
+| ⌘Z ⇧⌘Z          | Undo and redo in the editor                |
+
+The whole app works from the keyboard, and motion is reduced when macOS asks for it.
+
+### Limits
+
+| What                                | Limit              |
+| ----------------------------------- | ------------------ |
+| Document title                      | 300 characters     |
+| Task title                          | 200 characters     |
+| Task, event and exam notes          | 5,000 characters   |
+| Exam subject, event title, places   | 100 characters     |
+| Project, folder and timetable names | 100 characters     |
+| Timetable class title and place     | 100 characters     |
+| A message to the assistant          | 4,000 characters   |
+| Text kept from one PDF              | 200,000 characters |
+| Trash                               | 30 days            |
+
+---
+
+## Your data
+
+Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
+
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events and timetables.
+- `files/`: the copies of imported files, under names ATLAS chooses.
+
+There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
+
+The assistant's key is not in that folder: it is in the macOS keychain, under `com.konguito06.atlas`.
+
+---
+
+## Development
+
+### Requirements
+
+- macOS
+- Node.js and **pnpm 12** (the repo pins `pnpm@12.18.0`)
+- **Rust** (for the Tauri desktop app). If `cargo` is not found, prefix commands with `PATH="/opt/homebrew/opt/rustup/bin:$PATH"`, because Homebrew's rustup is not linked into the default `PATH`.
+- Xcode and the iOS simulator, only for the mobile app
+- Docker Desktop, only for the parked Supabase backend
+
+```sh
+pnpm install
+pnpm dev:desktop
+```
+
+### Commands
+
+Run from the repository root (pnpm workspaces with Turborepo).
+
+```sh
+pnpm dev:desktop   # the desktop app, with hot reload
+pnpm dev:mobile    # Metro for the mobile app; press i for the iOS simulator
+pnpm lint          # Biome
+pnpm format        # Biome, fixing what it can
+pnpm typecheck
+pnpm test
+pnpm build
+
+# One test file
+pnpm --filter @atlas/desktop exec vitest run src/App.test.tsx
+pnpm --filter @atlas/mobile exec jest src/__tests__/home-screen.test.tsx
+
+# After changing src-tauri
+cd apps/desktop/src-tauri && cargo check
+
+# The parked server backend only (needs Docker Desktop); the app needs none of this
+pnpm db:start      # local Supabase; Studio at http://127.0.0.1:54323
+pnpm db:stop
+pnpm db:reset
+pnpm db:generate --name=<change>
+pnpm db:types
+pnpm db:test
+```
+
+### Repository layout
+
+```
+apps/
+  desktop/                 @atlas/desktop: Tauri 2, React, Vite, Tailwind 4, shadcn/ui
+    src/
+      features/            one folder per feature
+        today/             Home
+        documents/         library, editor, files, links, trash
+        tasks/             tasks, exams, deadlines, projects
+        schedule/          calendar and events
+        timetable/         the timetable editor
+        command/           ⌘K palette
+        assistant/         the sphere and the assistant panel
+        settings/
+        workspace/         sidebar, navigation (go(destination))
+      components/ui/       shadcn components
+      lib/                 database, assistant and file access, appearance, preferences
+      test/fakes.tsx       in-memory data, assistant and files for tests
+    src-tauri/             native code
+      src/assistant.rs     keychain and OpenAI requests
+      src/files.rs         file chooser, stored copies, opening files
+  mobile/                  @atlas/mobile: Expo SDK 58, Expo Router, NativeWind (an empty shell)
+packages/
+  core/                    @atlas/core: shared logic, models, data layer, hooks, assistant
+    src/local/             the SQLite data layer and its migrations
+    test-support/          the shared data contract tests
+  db/                      @atlas/db: Drizzle schema for the parked server
+supabase/                  parked server config and migrations
+docs/
+  roadmap.md               the plan, and where each section stands
+  decisions/               architecture decision records
+```
+
+### Architecture
+
+- **Shared logic, platform UI.** Models, validation, the data layer, hooks, search and the assistant live in `@atlas/core` and are written once. Each app has its own interface; mobile never reuses desktop components.
+- **One data interface.** Screens read and write only through `AtlasData` (`packages/core/src/data.ts`). On desktop it is `createLocalAtlasData`, over SQLite through the Tauri SQL plugin; in tests, an in-memory fake. Every data layer passes the same contract tests.
+- **Data on the device** (decision 0002). One implicit workspace, no account. A Supabase backend with row-level security exists but is parked until sync is designed.
+- **Documents** are a versioned, restricted ProseMirror JSON format (decision 0001), validated on the way in and out; never stored as HTML. Imported files are kept beside the database and reached through a `FileAccess` interface; the web view never handles paths on the Mac (decision 0006).
+- **The calendar is computed**, not stored: `scheduleDays()` builds each date from timetables, events, exams and tasks. Deadlines are computed too.
+- **The assistant** (decisions 0004 and 0005): `assistant-engine.ts` is the tool loop and does not know which provider answers (`ChatModel`); `openai.ts` speaks OpenAI's format; tools live in `assistant-tools*.ts`, each with a Zod input schema, a run over `AtlasData`, and for changes a plain-words summary and an undo.
+- **Theme** (decision 0003): the official palette (navy, gold, aqua, teal, sand) in `index.css`, with roles built on it; components use only roles. Light and dark are a `data-theme` attribute on `<html>`, chosen before the first paint.
+
+### Tests
+
+- **Core** (`packages/core`): Vitest. Unit tests sit next to the code; the data layer runs the shared contract (`test-support/data-contract.ts`) against SQLite in memory. The assistant is tested with a scripted fake model; nothing calls OpenAI. Every change tool is checked to undo exactly.
+- **Desktop** (`apps/desktop`): Vitest and Testing Library over the whole app with in-memory fakes. The simulated browser cannot type into the editor, so editor tests use the editor's commands.
+- **Mobile**: Jest with `jest-expo`.
+
+### Conventions
+
+- Work one feature at a time, desktop first; keep logic in `@atlas/core`.
+- Every change to what the data layer does goes in `createLocalAtlasData`, the `AtlasData` interface, the contract tests and the desktop fake. Never edit a shipped migration; add one.
+- No fake buttons and no canned AI answers: everything that ships works and is tested.
+- Biome formats and lints; run `pnpm format` before committing.
+- One small commit per feature or change, pushed to `main` once checks pass.
+- `CLAUDE.md` holds the detailed rules for working on the code.
+
+---
+
+## Decisions and roadmap
+
+| Record                                                                                | Decides                                                                      |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [0001](docs/decisions/0001-document-format.md)                                        | The document format                                                          |
+| [0002](docs/decisions/0002-data-on-the-device.md)                                     | Data lives on the device, with no account                                    |
+| [0003](docs/decisions/0003-theme-and-device-preferences.md)                           | Theme tokens in two layers, and device preferences                           |
+| [0004](docs/decisions/0004-assistant-with-the-users-own-key.md)                       | The assistant on your own OpenAI key, kept in the keychain                   |
+| [0005](docs/decisions/0005-daily-plan-and-an-assistant-that-can-change-everything.md) | A daily plan built from the calendar, and an assistant that changes anything |
+| [0006](docs/decisions/0006-imported-files-links-and-auto-delete.md)                   | Imported files, links, auto-delete and the trash                             |
+
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: repeating tasks and events, reminders, a daily plan in Schedule, and the assistant planning your day.
