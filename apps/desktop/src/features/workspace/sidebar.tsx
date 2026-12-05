@@ -56,7 +56,7 @@ interface SidebarProps {
   onNavigate: (page: Page) => void;
   /** Opens search and commands. */
   onSearch: () => void;
-  /** Opens Atlas AI. */
+  /** Opens Ask Atlas. */
   onOpenAssistant: () => void;
   mode: SidebarMode;
   onModeChange: (mode: SidebarMode) => void;
@@ -222,7 +222,7 @@ export function Sidebar({
               label={
                 compact && (
                   <>
-                    Atlas AI
+                    Ask Atlas
                     <kbd className="font-sans opacity-60">⌘J</kbd>
                   </>
                 )
@@ -230,7 +230,7 @@ export function Sidebar({
             >
               <button
                 type="button"
-                aria-label="Atlas AI"
+                aria-label="Ask Atlas"
                 aria-keyshortcuts="Meta+J"
                 onClick={onOpenAssistant}
                 className={cn(
@@ -246,7 +246,7 @@ export function Sidebar({
                 {!compact && (
                   <>
                     <span className="min-w-0 flex-1 truncate text-left">
-                      Atlas AI
+                      Ask Atlas
                     </span>
                     <kbd className="font-sans text-xs opacity-60">⌘J</kbd>
                   </>

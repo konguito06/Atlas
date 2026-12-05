@@ -62,7 +62,7 @@ async function openAssistant() {
   fireEvent.click(
     await screen.findByRole("button", { name: "Open the ATLAS assistant" }),
   );
-  return within(await screen.findByRole("dialog", { name: "Atlas AI" }));
+  return within(await screen.findByRole("dialog", { name: "Atlas" }));
 }
 
 function ask(panel: ReturnType<typeof within>, text: string) {
@@ -119,7 +119,7 @@ test("the panel closes", async () => {
   fireEvent.click(panel.getByRole("button", { name: "Close" }));
 
   await expect
-    .poll(() => screen.queryByRole("dialog", { name: "Atlas AI" }))
+    .poll(() => screen.queryByRole("dialog", { name: "Atlas" }))
     .toBeNull();
 });
 
@@ -202,7 +202,7 @@ test("the conversation is still there after closing and reopening", async () => 
 
   fireEvent.click(panel.getByRole("button", { name: "Close" }));
   await expect
-    .poll(() => screen.queryByRole("dialog", { name: "Atlas AI" }))
+    .poll(() => screen.queryByRole("dialog", { name: "Atlas" }))
     .toBeNull();
 
   expect(conversation(await openAssistant())).toEqual([

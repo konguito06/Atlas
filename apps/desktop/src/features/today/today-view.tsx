@@ -74,8 +74,10 @@ interface TodayViewProps {
   workspaceId: string;
   /** What the assistant is doing, which its sphere shows. */
   assistantStatus?: AssistantStatus;
-  /** Opens Atlas AI, growing from where the sphere is. */
+  /** Opens Atlas, growing from where the sphere is. */
   onOpenAssistant: (from: DOMRect) => void;
+  /** True while Atlas is open: the sphere has grown out of its place. */
+  sphereAway?: boolean;
   /** Jumps to the page where the full list lives. */
   onOpen: (page: "tasks" | "schedule" | "documents") => void;
   onOpenDocument: (documentId: string) => void;
@@ -94,6 +96,7 @@ export function TodayView({
   workspaceId,
   assistantStatus = "idle",
   onOpenAssistant,
+  sphereAway = false,
   onOpen,
   onOpenDocument,
   onOpenExams,
@@ -280,7 +283,13 @@ export function TodayView({
             }
             className="group relative rounded-full outline-none transition-transform duration-300 ease-atlas hover:scale-[1.04] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:transition-none"
           >
-            <AtlasSphere status={assistantStatus} size={104} />
+            <AtlasSphere
+              status={assistantStatus}
+              size={104}
+              // It leaves at once, since the same sphere is growing out of
+              // this spot; it comes back when Atlas has closed into it.
+              className={cn(sphereAway && "invisible")}
+            />
             <span
               aria-hidden="true"
               className="absolute right-1 bottom-1 grid size-6 place-items-center rounded-full bg-card text-signal opacity-0 shadow-card ring-1 ring-border transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"

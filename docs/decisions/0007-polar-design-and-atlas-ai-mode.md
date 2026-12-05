@@ -1,4 +1,4 @@
-# 0007: The Polar design, a particle sphere, and Atlas AI mode
+# 0007: The Polar design, a particle sphere, and Atlas mode
 
 Status: accepted, 2026-12-05. Replaces the palette and the "no cards" rule of decision 0003; the two-layer token system, the `data-theme` attribute and device preferences in 0003 stand.
 
@@ -27,11 +27,11 @@ The first look (sand, navy, teal, gold, no cards) read as quiet but plain, and t
 - **It can come apart:** given `open`, some particles leave the surface and orbit the core as small slivers, and the core shrinks to make room.
 - With reduced motion it is drawn once and holds still. Its colours come from the theme (`--sphere-particle`, `--sphere-glow`, `--sphere-accent`).
 
-### Atlas AI mode
+### Atlas mode
 
-- **Clicking the sphere on Home, Atlas AI in the sidebar, or ⌘J opens Atlas AI over the whole window.** The sphere grows from where it was clicked to the centre and comes apart into orbits; closing reverses it.
-- Empty, it shows the large sphere, "Atlas AI", a central input with the voice button, and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Talking, the sphere moves to the top, the conversation fills the middle and the input stays at the bottom.
-- The conversation is kept by the workspace, so it lasts while Atlas AI is closed. Everything the assistant did before (approvals, the list of changes with Undo, New conversation) is unchanged.
+- **Clicking the sphere on Home, Ask Atlas in the sidebar, or ⌘J opens Atlas over the whole window.** The sphere grows from where it was clicked to the centre and comes apart into orbits; closing reverses it.
+- Empty, it shows the large sphere, "Atlas", a central input with the voice button, and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Talking, the sphere moves to the top, the conversation fills the middle and the input stays at the bottom.
+- The conversation is kept by the workspace, so it lasts while Atlas is closed. Everything the assistant did before (approvals, the list of changes with Undo, New conversation) is unchanged.
 
 ### Home
 

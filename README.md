@@ -52,7 +52,7 @@ The **sidebar** lists the four sections, always in this order, then Settings:
 | Schedule      | ⌘4       | The calendar and the weekly timetable         |
 | Settings      | ⌘,       | Appearance, sidebar mode, the assistant's key |
 
-Tasks & Exams shows a badge with how many tasks are due today or overdue, and marks it when something is overdue. At the top of the sidebar, **Search** opens the command palette (⌘K); below the sections, **Atlas AI** (⌘J) opens the assistant. The selected section is glacier blue with a small red marker.
+Tasks & Exams shows a badge with how many tasks are due today or overdue, and marks it when something is overdue. At the top of the sidebar, **Search** opens the command palette (⌘K); below the sections, **Ask Atlas** (⌘J) opens the assistant. The selected section is glacier blue with a small red marker.
 
 The sidebar has two modes, set in Settings: **expanded** (icons with names) and **compact** (a rail of icons whose names appear as tooltips).
 
@@ -62,7 +62,7 @@ Links throughout the app (from Home, search, a document's links, a dialog) take 
 
 Home says what is happening, and every part of it leads to its section.
 
-- **Header:** the greeting, the date and a clock in serif, **New task** (jumps to the quick-add field) and **New document**, and the assistant's sphere, which opens Atlas AI.
+- **Header:** the greeting, the date and a clock in serif, **New task** (jumps to the quick-add field) and **New document**, and the assistant's sphere, which opens Atlas.
 - **Left, what to do:** **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done), **Upcoming** (what else is due this week, on small calendar tiles), **Documents** (the most recently edited).
 - **Centre, how the week is going:** **This week** (seven days with scheduled time and what is due; today in red), **At a glance** (a ring of this week's tasks done, with tasks done, overdue, class time and events this week), **Projects** (how far along each one's tasks are).
 - **Right, what is coming:** **Exams** (with a countdown, red within three days), **Schedule** (today's classes and events in one line of time, with what is on now and what is next), **Events** (the next ones; a repeating event appears once, at its next date).
@@ -190,7 +190,7 @@ The weekly routine the calendar repeats. A timetable has a name, the weekdays it
 
 The assistant answers with OpenAI, using **your own API key**, which you add in Settings. Until then its panel says "Not connected yet" and takes no messages.
 
-Open it from the sphere on Home, **Atlas AI** in the sidebar, or ⌘J. **Atlas AI** fills the window: the sphere grows out of where it was, comes apart into particles orbiting its core, and shows a central field with the voice button and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Once you are talking, the sphere moves to the top and the conversation fills the window; closing puts the sphere back together. The sphere, made of particles, moves differently while idle, listening, thinking and answering, and holds still when macOS reduces motion. The conversation lasts while Atlas AI is closed. Esc closes it.
+Open it from the sphere on Home, **Ask Atlas** in the sidebar, or ⌘J. **Atlas** fills the window: the sphere grows out of its corner to the centre, comes apart into particles orbiting its core, and shows "Atlas" over a central field that grows as you type (Enter sends, Shift-Enter starts a new line), with the voice button and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Once you are talking, the sphere moves to the top and the conversation fills the window; closing puts the sphere back together. The sphere, made of particles, moves differently while idle, listening, thinking and answering, and holds still when macOS reduces motion. The conversation lasts while Atlas is closed. Esc closes it.
 
 It can **look up** your schedule, tasks, exams, projects, timetables and documents (and read them), and search everything. It can **change** anything, but only after you allow that exact change.
 
@@ -232,8 +232,8 @@ Appearance and sidebar mode belong to this Mac, not to your data.
 | ⌘1 ⌘2 ⌘3 ⌘4     | Home, Documents, Tasks & Exams, Schedule   |
 | ⌘,              | Settings                                   |
 | ⌘K              | Search and commands                        |
-| ⌘J              | Atlas AI                                   |
-| Esc             | Close Atlas AI, a dialog or the palette    |
+| ⌘J              | Atlas                                      |
+| Esc             | Close Atlas, a dialog or the palette       |
 | ↑ ↓, Enter, Esc | Move, run and close in the command palette |
 | Enter           | Finish a document's title                  |
 | ⌘B ⌘I ⌘U        | Bold, italic, underline in the editor      |
@@ -389,6 +389,6 @@ docs/
 | [0004](docs/decisions/0004-assistant-with-the-users-own-key.md)                       | The assistant on your own OpenAI key, kept in the keychain                   |
 | [0005](docs/decisions/0005-daily-plan-and-an-assistant-that-can-change-everything.md) | A daily plan built from the calendar, and an assistant that changes anything |
 | [0006](docs/decisions/0006-imported-files-links-and-auto-delete.md)                   | Imported files, links, auto-delete and the trash                             |
-| [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas AI mode and the new Home        |
+| [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas mode and the new Home           |
 
 The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: repeating tasks and events, reminders, a daily plan in Schedule, and the assistant planning your day.

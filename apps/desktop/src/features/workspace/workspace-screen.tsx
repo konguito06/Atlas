@@ -95,7 +95,7 @@ function WorkspaceLayout({
     "expanded",
   );
   const connection = useAssistantAccess(assistant, data, workspace.id);
-  // Kept here, so the conversation lasts while Atlas AI is closed.
+  // Kept here, so the conversation lasts while Atlas is closed.
   const conversation = useAssistantConversation(connection.engine);
   const [atlasAi, setAtlasAi] = useState<{ from?: DOMRect }>();
   useTrashCleanup(data, workspace.id, files);
@@ -158,6 +158,7 @@ function WorkspaceLayout({
                 data={data}
                 assistantStatus={conversation.status}
                 onOpenAssistant={(from) => setAtlasAi({ from })}
+                sphereAway={atlasAi !== undefined}
                 workspaceId={workspace.id}
                 onOpen={(target) => go({ page: target })}
                 onOpenTimetable={() =>

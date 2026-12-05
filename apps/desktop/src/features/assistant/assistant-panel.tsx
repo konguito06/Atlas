@@ -51,7 +51,7 @@ const SUGGESTIONS: Array<{ text: string; icon: LucideIcon }> = [
 
 /** The drawing the sphere is made in, and how long opening takes. */
 const STAGE = 440;
-const OPEN_MS = 720;
+const OPEN_MS = 900;
 
 const reducedMotion = () =>
   typeof window.matchMedia === "function" &&
@@ -69,7 +69,7 @@ interface AssistantPanelProps {
 }
 
 /**
- * Atlas AI: the assistant, filling the window. The sphere grows out of
+ * Atlas: the assistant, filling the window. The sphere grows out of
  * where it was clicked and comes apart into orbits; closing reverses it.
  * With no engine it says so and takes no messages; it never answers by
  * itself.
@@ -159,7 +159,7 @@ function AtlasAiMode({
   const [draft, setDraft] = useState("");
   const [entered, setEntered] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const busy = status !== "idle";
   const talking = messages.length > 0;
@@ -177,12 +177,16 @@ function AtlasAiMode({
 
   // Grow from where the sphere was: start there, then move to the centre.
   const [from, setFrom] = useState<string>();
+  const [burst, setBurst] = useState(false);
   const settle = useRef(onSettled);
   settle.current = onSettled;
   useLayoutEffect(() => {
+    // The stage is scaled about its centre, so its centre is where it is
+    // laid out whatever the scale; the sphere on Home is drawn the same way,
+    // so matching the two drawings' sizes matches the spheres.
     const box = stage.current?.getBoundingClientRect();
     if (origin && box && box.width > 0 && !reducedMotion()) {
-      const scale = origin.width / (box.width * 0.88);
+      const scale = origin.width / STAGE;
       const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
       const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
       setFrom(`translate(${dx}px, ${dy}px) scale(${scale})`);
@@ -190,9 +194,12 @@ function AtlasAiMode({
     const frame = requestAnimationFrame(() =>
       requestAnimationFrame(() => setEntered(true)),
     );
+    // It comes apart once it has nearly grown to its place.
+    const burst = window.setTimeout(() => setBurst(true), OPEN_MS * 0.5);
     const timer = window.setTimeout(() => settle.current(), OPEN_MS);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(burst);
       window.clearTimeout(timer);
     };
   }, [origin]);
@@ -200,6 +207,14 @@ function AtlasAiMode({
   useEffect(() => {
     if (settled) field.current?.focus();
   }, [settled]);
+
+  // The field grows with what is typed, up to a few lines.
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element || draft === undefined) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
+  }, [draft]);
 
   // Keep the newest words in view as they arrive.
   useEffect(() => {
@@ -234,13 +249,18 @@ function AtlasAiMode({
       data-atlas-ai=""
       role="dialog"
       aria-modal="true"
-      aria-label="Atlas AI"
+      aria-label="Atlas"
       onKeyDown={handleKey}
-      className={cn(
-        "fixed inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-2xl transition-opacity duration-500 ease-atlas motion-reduce:transition-none",
-        away ? "opacity-0" : "opacity-100",
-      )}
+      className="fixed inset-0 z-50 flex flex-col"
     >
+      {/* The workspace fades behind; the sphere itself stays in sight. */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "absolute inset-0 -z-10 bg-background/92 backdrop-blur-2xl transition-opacity duration-700 ease-atlas motion-reduce:transition-none",
+          away ? "opacity-0" : "opacity-100",
+        )}
+      />
       <div
         data-tauri-drag-region
         className="flex h-14 shrink-0 items-center justify-end gap-1 px-5"
@@ -289,19 +309,25 @@ function AtlasAiMode({
               width: STAGE,
               height: STAGE,
               marginTop: -(STAGE - (talking ? 144 : 304)) / 2,
-              transitionDuration: `${OPEN_MS}ms`,
+              // Placed at the corner at once, then grown to the centre: only
+              // the growing is animated.
+              transitionDuration: entered ? `${OPEN_MS}ms` : "0ms",
               transform:
                 away && from ? from : talking ? "scale(0.38)" : "scale(0.78)",
             }}
           >
-            <AtlasSphere status={status} size={STAGE} open={away ? 0 : 1} />
+            <AtlasSphere
+              status={status}
+              size={STAGE}
+              open={burst && !closing ? 1 : 0}
+            />
           </div>
         </div>
 
         <div
           className={cn(
             "text-center transition-[opacity,transform] duration-500 ease-atlas motion-reduce:transition-none",
-            away ? "translate-y-2 opacity-0" : "opacity-100",
+            away ? "translate-y-2 opacity-0" : "opacity-100 delay-300",
           )}
         >
           <h2
@@ -310,7 +336,7 @@ function AtlasAiMode({
               talking ? "text-xl" : "text-4xl",
             )}
           >
-            Atlas AI
+            Atlas
           </h2>
           <p role="status" className="mt-2 text-sm text-muted-foreground">
             {statusText}
@@ -392,50 +418,75 @@ function AtlasAiMode({
 
         <div
           className={cn(
-            "transition-[opacity,transform] delay-100 duration-500 ease-atlas motion-reduce:transition-none",
+            "transition-[opacity,transform] duration-500 ease-atlas motion-reduce:transition-none",
+            !away && "delay-[400ms]",
             talking ? "mt-4" : "mt-8",
             away ? "translate-y-3 opacity-0" : "opacity-100",
           )}
         >
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-1 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-4 shadow-card focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/20"
-          >
-            <Sparkles
+          <form onSubmit={handleSubmit} className="group relative">
+            {/* A soft glacier light around the field while it is in use. */}
+            <div
               aria-hidden="true"
-              strokeWidth={1.75}
-              className="size-4 shrink-0 text-signal"
+              className="pointer-events-none absolute -inset-3 rounded-[2rem] bg-[radial-gradient(60%_80%_at_50%_50%,rgb(var(--sphere-glow)/0.18),transparent)] opacity-0 blur-md transition-opacity duration-500 group-focus-within:opacity-100 motion-reduce:transition-none"
             />
-            <input
-              ref={field}
-              aria-label="Message ATLAS"
-              value={draft}
-              disabled={!connected}
-              maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
-              placeholder={connected ? "Ask anything…" : "Not connected yet"}
-              onChange={(event) => setDraft(event.target.value)}
-              className="h-9 min-w-0 flex-1 bg-transparent px-2 text-[0.95rem] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
-            />
-            {/* Voice comes later; the control is in place and switched off. */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled
-              aria-label="Speak to ATLAS (voice is not available yet)"
-            >
-              <Mic />
-            </Button>
-            <Button
-              type="submit"
-              size="icon"
-              aria-label="Send"
-              className="rounded-xl"
-              disabled={!connected || busy || !draft.trim()}
-            >
-              <ArrowUp />
-            </Button>
+            <div className="relative flex items-end gap-2 rounded-[1.35rem] border border-border bg-card p-2 shadow-card transition-[border-color,box-shadow] duration-300 group-focus-within:border-ring/50">
+              <span
+                aria-hidden="true"
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-signal"
+              >
+                <Sparkles strokeWidth={1.75} className="size-4" />
+              </span>
+              <textarea
+                ref={field}
+                aria-label="Message ATLAS"
+                rows={1}
+                value={draft}
+                disabled={!connected}
+                maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
+                placeholder={
+                  connected ? "Ask Atlas anything…" : "Not connected yet"
+                }
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter sends; Shift-Enter starts a new line.
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                className="max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[0.95rem] leading-6 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+              />
+              {/* Voice comes later; the control is in place and switched off. */}
+              <button
+                type="button"
+                disabled
+                aria-label="Speak to ATLAS (voice is not available yet)"
+                className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground disabled:opacity-50"
+              >
+                <Mic className="size-4" strokeWidth={1.75} />
+              </button>
+              <button
+                type="submit"
+                aria-label="Send"
+                disabled={!connected || busy || !draft.trim()}
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-[background-color,transform,opacity] duration-200 hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:bg-foreground/8 disabled:text-muted-foreground motion-reduce:transition-none"
+              >
+                <ArrowUp className="size-4" strokeWidth={2.25} />
+              </button>
+            </div>
           </form>
+          {connected && (
+            <p className="mt-2.5 text-center text-xs text-muted-foreground/80">
+              Atlas looks things up in your workspace and asks before it changes
+              anything. <kbd className="font-sans">↩</kbd> to send,{" "}
+              <kbd className="font-sans">⇧↩</kbd> for a new line.
+            </p>
+          )}
 
           {!talking && connected && (
             <ul
