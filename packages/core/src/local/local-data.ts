@@ -1,4 +1,4 @@
-import type { AtlasData, DocumentSummary } from "../data";
+import type { AtlasData, DocumentSummary, TrashedDocument } from "../data";
 import {
   createEmptyDocument,
   documentToPlainText,
@@ -33,6 +33,10 @@ interface DocumentRow {
   folder_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface TrashedRow extends DocumentRow {
+  deleted_at: string;
 }
 
 interface TaskRow {
@@ -120,6 +124,10 @@ function toDocument(row: DocumentRow): DocumentSummary {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function toTrashed(row: TrashedRow): TrashedDocument {
+  return { ...toDocument(row), deletedAt: row.deleted_at };
 }
 
 // The tables' CHECK rules constrain these values, so the casts hold.
@@ -233,7 +241,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       // rowid follows insertion order, so this is newest first even when two
       // documents share a timestamp.
       const rows = await db.select<DocumentRow>(
-        `SELECT ${DOCUMENT_COLUMNS} FROM documents ORDER BY rowid DESC`,
+        `SELECT ${DOCUMENT_COLUMNS} FROM documents WHERE deleted_at IS NULL ORDER BY rowid DESC`,
       );
       return rows.map(toDocument);
     },
@@ -364,17 +372,67 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       );
     },
 
-    async deleteDocument(id) {
+    async trashDocument(id) {
+      const message = "Could not move the document to the trash.";
+      await one(message, "documents", "id", id);
+      // Trashing twice keeps the first time, so the 30 days do not restart.
       await write(
-        "Could not delete the document.",
-        "DELETE FROM documents WHERE id = ?",
+        message,
+        "UPDATE documents SET deleted_at = coalesce(deleted_at, ?) WHERE id = ?",
+        [now(), id],
+      );
+    },
+
+    async listTrash() {
+      const rows = await db.select<TrashedRow>(
+        `SELECT ${DOCUMENT_COLUMNS}, deleted_at FROM documents WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, rowid DESC`,
+      );
+      return rows.map(toTrashed);
+    },
+
+    async restoreDocument(id) {
+      const message = "Could not restore the document.";
+      await write(
+        message,
+        "UPDATE documents SET deleted_at = NULL WHERE id = ?",
         [id],
       );
+      return toDocument(
+        await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async deleteDocumentForever(id) {
+      const message = "Could not delete the document.";
+      const [row] = await db.select<{ id: string }>(
+        "SELECT id FROM documents WHERE id = ? AND deleted_at IS NOT NULL",
+        [id],
+      );
+      // Only what is already in the trash can be deleted for good.
+      if (!row) throw new Error(message);
+      await write(message, "DELETE FROM documents WHERE id = ?", [id]);
+    },
+
+    async emptyTrash(_workspaceId, options = {}) {
+      const message = "Could not empty the trash.";
+      if (options.deletedBefore) {
+        await write(
+          message,
+          "DELETE FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+          [options.deletedBefore],
+        );
+      } else {
+        await write(
+          message,
+          "DELETE FROM documents WHERE deleted_at IS NOT NULL",
+          [],
+        );
+      }
     },
 
     async listDocumentTexts() {
       const rows = await db.select<{ id: string; content: string }>(
-        "SELECT id, content FROM documents",
+        "SELECT id, content FROM documents WHERE deleted_at IS NULL",
       );
       return rows.map((row) => {
         let parsed: ReturnType<typeof parseDocument> | undefined;

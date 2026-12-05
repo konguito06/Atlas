@@ -284,25 +284,106 @@ test("a rename that fails says so and keeps the old title in the library", async
   await waitFor(() => expect(listed()).toEqual(["Trip plan"]));
 });
 
-test("deleting asks first, and cancelling keeps the document", async () => {
-  await renderApp(createFakeData({ documents: [tripPlan] }));
-  await open("Trip plan");
-
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-  expect(titleInput().value).toBe("Trip plan");
-  expect(screen.getByRole("button", { name: "Delete" })).toBeDefined();
-});
-
-test("confirming a delete removes the document and returns to the library", async () => {
+test("moving a document to the trash returns to the library without it", async () => {
   await renderApp(createFakeData({ documents: [tripPlan, readingList] }));
   await open("Trip plan");
 
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete document" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
 
   await waitFor(() => expect(listed()).toEqual(["Reading list"]));
+});
+
+/** The titles in the trash, top to bottom. */
+function trashed() {
+  const list = screen.queryByRole("list", { name: "Trash" });
+  return list
+    ? within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.firstElementChild?.textContent)
+    : [];
+}
+
+async function openTrash() {
+  fireEvent.click(library().getByRole("button", { name: "Trash" }));
+  await screen.findByRole("heading", { name: "Trash" });
+}
+
+test("a trashed document waits in the trash and can be restored as it was", async () => {
+  await renderApp(createFakeData(shelf));
+  await open("Trip plan");
+  fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+  await waitFor(() =>
+    expect(listed()).toEqual(["Reading list", "Lisbon trip budget"]),
+  );
+
+  await openTrash();
+  await waitFor(() => expect(trashed()).toEqual(["Trip plan"]));
+  expect(screen.getByText("30 days left")).toBeDefined();
+
+  fireEvent.click(screen.getByRole("button", { name: "Restore Trip plan" }));
+  expect(await screen.findByText("The trash is empty.")).toBeDefined();
+
+  fireEvent.click(library().getByRole("button", { name: "Travel" }));
+  await waitFor(() =>
+    expect(listed()).toEqual(["Lisbon trip budget", "Trip plan"]),
+  );
+});
+
+test("deleting from the trash for good asks first", async () => {
+  await renderApp(
+    createFakeData({
+      documents: [readingList],
+      trash: [{ ...tripPlan, deletedAt: new Date().toISOString() }],
+    }),
+  );
+  await openTrash();
+  await waitFor(() => expect(trashed()).toEqual(["Trip plan"]));
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete Trip plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(trashed()).toEqual(["Trip plan"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete Trip plan" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Delete Trip plan for good" }),
+  );
+  expect(await screen.findByText("The trash is empty.")).toBeDefined();
+});
+
+test("emptying the trash asks first, then deletes everything in it", async () => {
+  const deletedAt = new Date().toISOString();
+  await renderApp(
+    createFakeData({
+      trash: [
+        { ...tripPlan, deletedAt },
+        { ...budget, deletedAt },
+      ],
+    }),
+  );
+  await openTrash();
+  await waitFor(() => expect(trashed()).toHaveLength(2));
+
+  fireEvent.click(screen.getByRole("button", { name: "Empty Trash" }));
+  expect(
+    screen.getByText("Delete these documents for good? This can't be undone."),
+  ).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+
+  expect(await screen.findByText("The trash is empty.")).toBeDefined();
+});
+
+test("documents trashed more than 30 days ago are deleted when the app opens", async () => {
+  await renderApp(
+    createFakeData({
+      trash: [
+        { ...tripPlan, deletedAt: "2020-01-01T00:00:00.000Z" },
+        { ...budget, deletedAt: new Date().toISOString() },
+      ],
+    }),
+  );
+  await openTrash();
+
+  await waitFor(() => expect(trashed()).toEqual(["Lisbon trip budget"]));
 });
 
 test("a failed load explains itself and offers a retry", async () => {

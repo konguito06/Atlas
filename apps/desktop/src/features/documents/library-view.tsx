@@ -14,12 +14,14 @@ import {
   Folder as FolderIcon,
   type LucideIcon,
   Star,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FolderDialog } from "./folder-dialog";
+import { TrashView } from "./trash-view";
 
 const editedFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   day: "numeric",
@@ -45,6 +47,7 @@ export function LibraryView({
   const create = useCreateDocument(data, workspaceId);
   const organize = useOrganizeDocument(data, workspaceId);
   const [scope, setScope] = useState<LibraryScope>({ kind: "all" });
+  const [inTrash, setInTrash] = useState(false);
   const [query, setQuery] = useState("");
   const [folderDialog, setFolderDialog] = useState<"create" | "edit">();
 
@@ -73,7 +76,7 @@ export function LibraryView({
   function place(
     label: string,
     icon: LucideIcon,
-    target: LibraryScope,
+    target: LibraryScope | "trash",
     current: boolean,
   ) {
     const Icon = icon;
@@ -82,7 +85,10 @@ export function LibraryView({
         <button
           type="button"
           aria-current={current ? "page" : undefined}
-          onClick={() => setScope(target)}
+          onClick={() => {
+            setInTrash(target === "trash");
+            if (target !== "trash") setScope(target);
+          }}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors select-none focus-visible:ring-3 focus-visible:ring-ring/50",
             current
@@ -112,13 +118,13 @@ export function LibraryView({
             "All documents",
             Files,
             { kind: "all" },
-            activeScope.kind === "all",
+            !inTrash && activeScope.kind === "all",
           )}
           {place(
             "Favourites",
             Star,
             { kind: "favorites" },
-            activeScope.kind === "favorites",
+            !inTrash && activeScope.kind === "favorites",
           )}
         </ul>
 
@@ -129,7 +135,7 @@ export function LibraryView({
               item.name,
               FolderIcon,
               { kind: "folder", folderId: item.id },
-              folder?.id === item.id,
+              !inTrash && folder?.id === item.id,
             ),
           )}
         </ul>
@@ -141,79 +147,96 @@ export function LibraryView({
         >
           New folder
         </Button>
+
+        <ul className="mt-auto grid gap-0.5 pt-6">
+          {place("Trash", Trash2, "trash", inTrash)}
+        </ul>
       </nav>
 
       <section className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-12 pt-14 pb-16">
-          <div className="flex flex-wrap items-end gap-2">
-            <h1 className="mr-auto font-heading text-4xl tracking-tight">
-              {heading}
-            </h1>
-            {folder && (
-              <Button variant="outline" onClick={() => setFolderDialog("edit")}>
-                Edit folder
-              </Button>
-            )}
-            <Button disabled={create.isPending} onClick={createDocument}>
-              New document
-            </Button>
-          </div>
-
-          <Input
-            type="search"
-            aria-label="Search documents"
-            value={query}
-            placeholder="Search by title"
-            className="mt-8"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-
-          {error && (
-            <div className="mt-4 flex items-center gap-3">
-              <p role="alert" className="text-sm text-destructive">
-                {error.message}
-              </p>
-              {documents.isError && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => documents.refetch()}
-                >
-                  Try again
+          {inTrash ? (
+            <TrashView data={data} workspaceId={workspaceId} />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end gap-2">
+                <h1 className="mr-auto font-heading text-4xl tracking-tight">
+                  {heading}
+                </h1>
+                {folder && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setFolderDialog("edit")}
+                  >
+                    Edit folder
+                  </Button>
+                )}
+                <Button disabled={create.isPending} onClick={createDocument}>
+                  New document
                 </Button>
+              </div>
+
+              <Input
+                type="search"
+                aria-label="Search documents"
+                value={query}
+                placeholder="Search by title"
+                className="mt-8"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+
+              {error && (
+                <div className="mt-4 flex items-center gap-3">
+                  <p role="alert" className="text-sm text-destructive">
+                    {error.message}
+                  </p>
+                  {documents.isError && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => documents.refetch()}
+                    >
+                      Try again
+                    </Button>
+                  )}
+                </div>
               )}
-            </div>
-          )}
 
-          {documents.isSuccess && found.length === 0 && (
-            <p className="mt-10 text-sm text-muted-foreground">
-              {emptyText(activeScope, query, documents.data.length)}
-            </p>
-          )}
+              {documents.isSuccess && found.length === 0 && (
+                <p className="mt-10 text-sm text-muted-foreground">
+                  {emptyText(activeScope, query, documents.data.length)}
+                </p>
+              )}
 
-          {found.length > 0 && (
-            <ul aria-label="Documents" className="mt-6 divide-y divide-border">
-              {found.map((document) => (
-                <DocumentRow
-                  key={document.id}
-                  document={document}
-                  folderName={
-                    // Naming the folder is only useful outside a folder.
-                    folder
-                      ? undefined
-                      : allFolders.find((item) => item.id === document.folderId)
-                          ?.name
-                  }
-                  onOpen={() => onOpen(document.id)}
-                  onToggleFavorite={() =>
-                    organize.mutate({
-                      id: document.id,
-                      favorite: !document.favorite,
-                    })
-                  }
-                />
-              ))}
-            </ul>
+              {found.length > 0 && (
+                <ul
+                  aria-label="Documents"
+                  className="mt-6 divide-y divide-border"
+                >
+                  {found.map((document) => (
+                    <DocumentRow
+                      key={document.id}
+                      document={document}
+                      folderName={
+                        // Naming the folder is only useful outside a folder.
+                        folder
+                          ? undefined
+                          : allFolders.find(
+                              (item) => item.id === document.folderId,
+                            )?.name
+                      }
+                      onOpen={() => onOpen(document.id)}
+                      onToggleFavorite={() =>
+                        organize.mutate({
+                          id: document.id,
+                          favorite: !document.favorite,
+                        })
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </div>
       </section>

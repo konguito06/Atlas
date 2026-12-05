@@ -5,6 +5,7 @@ import {
   toLocalDate,
   useAssistantAccess,
   useTasks,
+  useTrashCleanup,
   useWorkspaces,
   type Workspace,
 } from "@atlas/core";
@@ -81,6 +82,7 @@ function WorkspaceLayout({
     "expanded",
   );
   const connection = useAssistantAccess(assistant, data, workspace.id);
+  useTrashCleanup(data, workspace.id);
   const tasks = useTasks(data, workspace.id);
   const today = toLocalDate(useNow());
   const due = groupTasks(tasks.data ?? [], today);

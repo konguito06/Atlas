@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { DocumentSummary } from "./data";
-import { findDocuments, validateFolderName } from "./library";
+import {
+  daysLeftInTrash,
+  findDocuments,
+  trashCutoff,
+  validateFolderName,
+} from "./library";
 
 const doc = (
   title: string,
@@ -74,5 +79,20 @@ test("a folder name is trimmed, and a blank one is refused", () => {
   expect(validateFolderName("   ")).toEqual({
     ok: false,
     message: "Give the folder a name.",
+  });
+});
+
+describe("the trash", () => {
+  const now = new Date("2026-12-05T12:00:00.000Z");
+
+  test("keeps documents for 30 days", () => {
+    expect(trashCutoff(now)).toBe("2026-11-05T12:00:00.000Z");
+  });
+
+  test("counts the whole days a document has left", () => {
+    expect(daysLeftInTrash("2026-12-05T11:59:59.000Z", now)).toBe(30);
+    expect(daysLeftInTrash("2026-11-06T13:00:00.000Z", now)).toBe(2);
+    expect(daysLeftInTrash("2026-11-05T13:00:00.000Z", now)).toBe(1);
+    expect(daysLeftInTrash("2026-10-01T00:00:00.000Z", now)).toBe(0);
   });
 });

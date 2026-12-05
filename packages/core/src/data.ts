@@ -26,6 +26,12 @@ export interface DocumentSummary {
   updatedAt: string;
 }
 
+/** A document in the trash. */
+export interface TrashedDocument extends DocumentSummary {
+  /** When it was moved to the trash. */
+  deletedAt: string;
+}
+
 /** A document's plain text, as search reads it. */
 export interface DocumentText {
   id: string;
@@ -43,7 +49,7 @@ export interface AtlasData
     FoldersData,
     TimetablesData {
   listWorkspaces(): Promise<Workspace[]>;
-  /** Newest first. */
+  /** Newest first. Documents in the trash are left out. */
   listDocuments(workspaceId: string): Promise<DocumentSummary[]>;
   /** The caller picks the id, so a document can later be created offline. */
   createDocument(input: {
@@ -67,10 +73,28 @@ export interface AtlasData
     id: string,
     content: AtlasDocument,
   ): Promise<DocumentSummary>;
-  deleteDocument(id: string): Promise<void>;
+  /**
+   * Moves it to the trash. It keeps its content, folder and favourite, and
+   * can be restored until it is deleted for good.
+   */
+  trashDocument(id: string): Promise<void>;
+  /** Most recently trashed first. */
+  listTrash(workspaceId: string): Promise<TrashedDocument[]>;
+  /** Takes it out of the trash, as it was. */
+  restoreDocument(id: string): Promise<DocumentSummary>;
+  /** Deletes a document in the trash for good. */
+  deleteDocumentForever(id: string): Promise<void>;
+  /**
+   * Deletes for good every document in the trash, or with `deletedBefore`
+   * only those moved there before that time.
+   */
+  emptyTrash(
+    workspaceId: string,
+    options?: { deletedBefore?: string },
+  ): Promise<void>;
   /**
    * Every document's words without formatting, for search. A document whose
-   * content cannot be read has no words.
+   * content cannot be read has no words; documents in the trash are left out.
    */
   listDocumentTexts(workspaceId: string): Promise<DocumentText[]>;
 }

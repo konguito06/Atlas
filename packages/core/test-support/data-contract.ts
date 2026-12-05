@@ -181,7 +181,8 @@ export function describeAtlasData(
             (document) => document.id === createdId,
           ),
         ).toMatchObject({ folderId: null });
-        await data.deleteDocument(createdId);
+        await data.trashDocument(createdId);
+        await data.deleteDocumentForever(createdId);
       });
 
       test("refuse a folder that is not there, and a folder without a name", async () => {
@@ -203,11 +204,108 @@ export function describeAtlasData(
         );
       });
 
-      test("can be deleted", async () => {
-        await data.deleteDocument(secondId);
-        const documents = await data.listDocuments(workspaceId);
+      test("move to the trash, which takes them out of lists and search", async () => {
+        await data.organizeDocument(secondId, { favorite: true });
+        await data.trashDocument(secondId);
 
-        expect(documents.map((document) => document.id)).toEqual([firstId]);
+        expect(
+          (await data.listDocuments(workspaceId)).map(
+            (document) => document.id,
+          ),
+        ).toEqual([firstId]);
+        expect(
+          (await data.listDocumentTexts(workspaceId)).map((text) => text.id),
+        ).toEqual([firstId]);
+        const trash = await data.listTrash(workspaceId);
+        expect(trash).toHaveLength(1);
+        expect(trash[0]).toMatchObject({
+          id: secondId,
+          title: "Trip plan",
+          favorite: true,
+        });
+        expect(Number.isNaN(Date.parse(trash[0]?.deletedAt ?? ""))).toBe(false);
+      });
+
+      test("keep the time they were first trashed if trashed again", async () => {
+        const [before] = await data.listTrash(workspaceId);
+        await data.trashDocument(secondId);
+
+        expect((await data.listTrash(workspaceId))[0]?.deletedAt).toBe(
+          before?.deletedAt,
+        );
+      });
+
+      test("come back from the trash as they were", async () => {
+        const restored = await data.restoreDocument(secondId);
+
+        expect(restored).toMatchObject({
+          id: secondId,
+          title: "Trip plan",
+          favorite: true,
+        });
+        expect(await data.listTrash(workspaceId)).toEqual([]);
+        expect(
+          (await data.listDocuments(workspaceId)).map(
+            (document) => document.id,
+          ),
+        ).toContain(secondId);
+      });
+
+      test("are deleted for good only from the trash", async () => {
+        await expect(data.deleteDocumentForever(secondId)).rejects.toThrow(
+          "Could not delete the document.",
+        );
+
+        await data.trashDocument(secondId);
+        await data.deleteDocumentForever(secondId);
+
+        expect(await data.listTrash(workspaceId)).toEqual([]);
+        expect(
+          (await data.listDocuments(workspaceId)).map(
+            (document) => document.id,
+          ),
+        ).toEqual([firstId]);
+        await expect(data.getDocumentContent(secondId)).rejects.toThrow(
+          "Could not open the document.",
+        );
+      });
+
+      test("leave the trash for good when it is emptied, or once they are old enough", async () => {
+        const oldId = randomUUID();
+        const newId = randomUUID();
+        await data.createDocument({ id: oldId, workspaceId });
+        await data.createDocument({ id: newId, workspaceId });
+        await data.trashDocument(oldId);
+        await data.trashDocument(newId);
+
+        await data.emptyTrash(workspaceId, {
+          deletedBefore: "2000-01-01T00:00:00.000Z",
+        });
+        expect(await data.listTrash(workspaceId)).toHaveLength(2);
+
+        await data.emptyTrash(workspaceId, {
+          deletedBefore: "2999-01-01T00:00:00.000Z",
+        });
+        expect(await data.listTrash(workspaceId)).toEqual([]);
+
+        await data.createDocument({ id: oldId, workspaceId });
+        await data.trashDocument(oldId);
+        await data.emptyTrash(workspaceId);
+        expect(await data.listTrash(workspaceId)).toEqual([]);
+        expect(
+          (await data.listDocuments(workspaceId)).map(
+            (document) => document.id,
+          ),
+        ).toEqual([firstId]);
+      });
+
+      test("refuse to trash or restore a document that does not exist", async () => {
+        await expect(data.trashDocument(randomUUID())).rejects.toThrow(
+          "Could not move the document to the trash.",
+        );
+        await expect(data.restoreDocument(randomUUID())).rejects.toThrow(
+          "Could not restore the document.",
+        );
       });
     });
 

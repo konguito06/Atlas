@@ -165,6 +165,11 @@ const MIGRATIONS: string[] = [
     ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1));
   ALTER TABLE documents ADD COLUMN type TEXT NOT NULL DEFAULT 'text';
   `,
+  // The trash: a deleted document keeps its row, with the time it was
+  // deleted, until it is restored or deleted for good.
+  `
+  ALTER TABLE documents ADD COLUMN deleted_at TEXT;
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

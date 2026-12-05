@@ -71,6 +71,25 @@ export function findDocuments(
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+/** How long a document stays in the trash before it is deleted for good. */
+export const TRASH_RETENTION_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Documents trashed before this moment have been there too long. */
+export function trashCutoff(now: Date): string {
+  return new Date(now.getTime() - TRASH_RETENTION_DAYS * DAY_MS).toISOString();
+}
+
+/**
+ * Days left before a trashed document is deleted for good, counting a part
+ * of a day as a day: 1 on its last day, 0 once its time is up.
+ */
+export function daysLeftInTrash(deletedAt: string, now: Date): number {
+  const end = new Date(deletedAt).getTime() + TRASH_RETENTION_DAYS * DAY_MS;
+  return Math.max(0, Math.ceil((end - now.getTime()) / DAY_MS));
+}
+
 export interface FoldersData {
   /** Oldest first. */
   listFolders(workspaceId: string): Promise<Folder[]>;

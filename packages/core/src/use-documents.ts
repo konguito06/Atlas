@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import type { AtlasData, DocumentSummary } from "./data";
 import type { AtlasDocument } from "./document";
-import type { Folder } from "./library";
+import { type Folder, trashCutoff } from "./library";
 
 const workspacesKey = ["workspaces"] as const;
 const documentsKey = (workspaceId: string) =>
   ["documents", workspaceId] as const;
 const foldersKey = (workspaceId: string) => ["folders", workspaceId] as const;
+const trashKey = (workspaceId: string) => ["trash", workspaceId] as const;
 const textsKey = (workspaceId: string) =>
   ["document-texts", workspaceId] as const;
 const contentKey = (documentId: string) =>
@@ -75,17 +77,75 @@ export function useRenameDocument(data: AtlasData, workspaceId: string) {
   });
 }
 
-export function useDeleteDocument(data: AtlasData, workspaceId: string) {
+/** Moves a document to the trash. */
+export function useTrashDocument(data: AtlasData, workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => data.deleteDocument(id),
+    mutationFn: (id: string) => data.trashDocument(id),
     onSuccess: (_result, id) => {
       queryClient.setQueryData<DocumentSummary[]>(
         documentsKey(workspaceId),
         (documents = []) => documents.filter((document) => document.id !== id),
       );
+      queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) });
     },
   });
+}
+
+/** The documents in the trash, most recently trashed first. */
+export function useTrash(data: AtlasData, workspaceId: string) {
+  return useQuery({
+    queryKey: trashKey(workspaceId),
+    queryFn: () => data.listTrash(workspaceId),
+  });
+}
+
+/** Restores a document, and deletes trashed documents for good. */
+export function useTrashActions(data: AtlasData, workspaceId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: documentsKey(workspaceId) }),
+    ]);
+  return {
+    restore: useMutation({
+      mutationFn: (id: string) => data.restoreDocument(id),
+      onSuccess: refresh,
+    }),
+    deleteForever: useMutation({
+      mutationFn: (id: string) => data.deleteDocumentForever(id),
+      onSuccess: refresh,
+    }),
+    empty: useMutation({
+      mutationFn: () => data.emptyTrash(workspaceId),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+const TRASH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Deletes for good what has been in the trash longer than it keeps
+ * documents: once when the app opens, then every hour while it stays open.
+ */
+export function useTrashCleanup(data: AtlasData, workspaceId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    function clean() {
+      data
+        .emptyTrash(workspaceId, { deletedBefore: trashCutoff(new Date()) })
+        .then(() =>
+          queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) }),
+        )
+        // Nothing to tell the person: the next run tries again.
+        .catch(() => {});
+    }
+    clean();
+    const timer = setInterval(clean, TRASH_CLEANUP_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [data, workspaceId, queryClient]);
 }
 
 /** A document's stored content, read fresh each time it is opened. */

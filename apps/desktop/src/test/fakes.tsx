@@ -13,6 +13,7 @@ import {
   type Task,
   type Timetable,
   type TimetableEntry,
+  type TrashedDocument,
 } from "@atlas/core";
 import { QueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
@@ -37,6 +38,8 @@ export function documentNamed(
 
 interface FakeSeed {
   documents?: DocumentSummary[];
+  /** Documents already in the trash. */
+  trash?: TrashedDocument[];
   folders?: Folder[];
   /** Stored content by document id; anything missing is an empty document. */
   contents?: Record<string, unknown>;
@@ -121,6 +124,7 @@ export function examNamed(
 /** Keeps everything in memory, behaving like the real data layer. */
 export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let documents = [...(seed.documents ?? [])];
+  let trash = [...(seed.trash ?? [])];
   let folders = [...(seed.folders ?? [])];
   const contents: Record<string, unknown> = { ...seed.contents };
   let tasks = [...(seed.tasks ?? [])];
@@ -187,6 +191,9 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       documents = documents.map((document) =>
         document.folderId === id ? { ...document, folderId: null } : document,
       );
+      trash = trash.map((document) =>
+        document.folderId === id ? { ...document, folderId: null } : document,
+      );
     },
     getDocumentContent: async (id) => contents[id] ?? createEmptyDocument(),
     saveDocumentContent: async (id, content) => {
@@ -205,8 +212,35 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
           text: parsed.ok ? documentToPlainText(parsed.document) : "",
         };
       }),
-    deleteDocument: async (id) => {
+    trashDocument: async (id) => {
+      const current = documents.find((document) => document.id === id);
+      if (!current) {
+        if (trash.some((document) => document.id === id)) return;
+        throw new Error("Could not move the document to the trash.");
+      }
       documents = documents.filter((document) => document.id !== id);
+      trash = [{ ...current, deletedAt: new Date().toISOString() }, ...trash];
+    },
+    listTrash: async () => trash,
+    restoreDocument: async (id) => {
+      const current = trash.find((document) => document.id === id);
+      if (!current) throw new Error("Could not restore the document.");
+      const { deletedAt: _deletedAt, ...restored } = current;
+      trash = trash.filter((document) => document.id !== id);
+      documents = [restored, ...documents];
+      return restored;
+    },
+    deleteDocumentForever: async (id) => {
+      if (!trash.some((document) => document.id === id)) {
+        throw new Error("Could not delete the document.");
+      }
+      trash = trash.filter((document) => document.id !== id);
+      delete contents[id];
+    },
+    emptyTrash: async (_workspaceId, { deletedBefore } = {}) => {
+      trash = deletedBefore
+        ? trash.filter((document) => document.deletedAt >= deletedBefore)
+        : [];
     },
 
     listTasks: async () => tasks,
