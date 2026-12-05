@@ -638,6 +638,24 @@ describe("undo", () => {
       notes: "",
       color: "rose",
     });
+    await data.createEvent({
+      id: "e2",
+      workspaceId,
+      title: "Seminar",
+      date: "2026-11-09",
+      startMinute: 840,
+      endMinute: 900,
+      location: "",
+      notes: "",
+      color: "green",
+      repeat: {
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [1],
+        until: null,
+        skipped: ["2026-11-16"],
+      },
+    });
     await data.createTimetable({
       id: "tt",
       workspaceId,
@@ -706,6 +724,24 @@ describe("undo", () => {
     ["create_event", { title: "Run", date: "2026-11-15" }],
     ["update_event", { id: "e1", allDay: true, title: "Doctor" }],
     ["delete_event", { id: "e1" }],
+    [
+      "create_event",
+      {
+        title: "Gym",
+        date: "2026-11-16",
+        repeat: { frequency: "weekly", weekdays: [1, 4] },
+      },
+    ],
+    ["update_event", { id: "e2", title: "Seminar B", repeat: null }],
+    [
+      "update_event",
+      {
+        id: "e2",
+        repeat: { frequency: "daily", interval: 2, until: "2026-12-31" },
+      },
+    ],
+    ["delete_event", { id: "e2", onlyDate: "2026-11-23" }],
+    ["delete_event", { id: "e2" }],
     ["create_timetable", { name: "Autumn" }],
     ["update_timetable", { id: "tt", days: [1, 3], endHour: 18 }],
     ["delete_timetable", { id: "tt" }],
@@ -854,5 +890,77 @@ describe("imported files", () => {
     await expect(
       run("write_document", { id: "f1", mode: "append", content: "More" }),
     ).rejects.toThrow("That is an imported file, which cannot be written in.");
+  });
+});
+
+describe("repeating events", () => {
+  beforeEach(async () => {
+    await data.createEvent({
+      id: "s1",
+      workspaceId,
+      title: "Seminar",
+      date: "2026-11-09",
+      startMinute: 840,
+      endMinute: 900,
+      location: "",
+      notes: "",
+      color: "green",
+      repeat: {
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [],
+        until: null,
+        skipped: [],
+      },
+    });
+  });
+
+  test("are added saying how they repeat", async () => {
+    expect(
+      await summary("create_event", {
+        title: "Gym",
+        date: "2026-11-16",
+        startTime: "07:00",
+        endTime: "08:00",
+        repeat: { frequency: "weekly", weekdays: [1, 4] },
+      }),
+    ).toBe(
+      `Add the event “Gym” on ${day("2026-11-16")}, 07:00 to 08:00, repeating every week on Mon and Thu`,
+    );
+  });
+
+  test("show on each date of the schedule, marked as repeating", async () => {
+    const days = (await run("get_schedule", {
+      from: "2026-11-16",
+      to: "2026-11-23",
+    })) as Array<{
+      date: string;
+      timed: Array<{ id: string; repeats?: true }>;
+    }>;
+
+    expect(
+      days.filter((each) => each.timed.length).map((each) => each.date),
+    ).toEqual(["2026-11-16", "2026-11-23"]);
+    expect(days[0]?.timed[0]).toMatchObject({ id: "s1", repeats: true });
+  });
+
+  test("lose one date without losing the series", async () => {
+    expect(
+      (await use("delete_event", { id: "s1", onlyDate: "2026-11-16" })).said,
+    ).toBe(
+      `Delete “Seminar” on ${day("2026-11-16")} only; the rest of the series stays`,
+    );
+    expect((await data.listEvents(workspaceId))[0]?.repeat?.skipped).toEqual([
+      "2026-11-16",
+    ]);
+    await expect(
+      run("delete_event", { id: "s1", onlyDate: "2026-11-17" }),
+    ).rejects.toThrow("That event does not happen on that date.");
+  });
+
+  test("deleting the series says so", async () => {
+    expect(await summary("delete_event", { id: "s1" })).toBe(
+      "Delete the repeating event “Seminar” (every week on Mon), every occurrence",
+    );
   });
 });

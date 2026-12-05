@@ -1,5 +1,5 @@
 import { addDays, DISPLAY_LOCALE, parseLocalDate, toLocalDate } from "./dates";
-import type { CalendarEvent } from "./events";
+import { type CalendarEvent, eventOccursOn, occurrenceOn } from "./events";
 import type { Exam } from "./exams";
 import type { Task } from "./tasks";
 import {
@@ -152,7 +152,9 @@ export function scheduleDays(
 
   return dates.map((date) => {
     const weekday = weekdayOf(date);
-    const onDate = events.filter((event) => event.date === date);
+    const onDate = events
+      .filter((event) => eventOccursOn(event, date))
+      .map((event) => occurrenceOn(event, date));
     const timed: TimedItem[] = [
       ...weekly
         .filter(({ entry }) => entry.day === weekday)

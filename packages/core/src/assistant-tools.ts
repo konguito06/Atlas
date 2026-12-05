@@ -61,6 +61,8 @@ const READ_TOOLS = [
         timed: day.timed.map((item) => ({
           kind: item.kind === "entry" ? "timetable class" : "event",
           id: item.kind === "entry" ? item.entry.id : item.event.id,
+          repeats:
+            item.kind === "event" && item.event.repeat ? true : undefined,
           title: item.title,
           start: minutesToTime(item.startMinute),
           end: minutesToTime(item.endMinute),
@@ -69,6 +71,8 @@ const READ_TOOLS = [
         allDay: day.allDay.map((item) => ({
           kind: item.kind === "task" ? "task due" : item.kind,
           id: item.id,
+          repeats:
+            item.kind === "event" && item.event.repeat ? true : undefined,
           title: item.title,
           time: item.kind === "event" ? undefined : (item.time ?? undefined),
         })),

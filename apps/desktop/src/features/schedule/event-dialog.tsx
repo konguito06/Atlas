@@ -1,10 +1,14 @@
 import {
   type AtlasData,
+  addDays,
   type CalendarEvent,
+  type CalendarEventDraft,
+  daysBetween,
   EVENT_LOCATION_MAX_LENGTH,
   EVENT_NOTES_MAX_LENGTH,
   EVENT_TITLE_MAX_LENGTH,
   minutesToTime,
+  type RepeatRule,
   TIMETABLE_COLORS,
   type TimetableColor,
   timeToMinutes,
@@ -28,6 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { cn } from "@/lib/utils";
+import { RepeatFields } from "./repeat-fields";
 
 /** Where a new event starts out: the date and hour that were clicked. */
 export interface EventStart {
@@ -40,6 +45,11 @@ interface EventDialogProps {
   workspaceId: string;
   /** The event to edit; leave out, and pass `start`, to add a new one. */
   event?: CalendarEvent;
+  /**
+   * For a repeating event, the date of the occurrence that was opened. The
+   * dialog shows that date, and changes can apply to it alone.
+   */
+  occurrence?: string;
   start?: EventStart;
   /** Opens a linked document in Documents. */
   onOpenDocument?: (documentId: string) => void;
@@ -51,6 +61,7 @@ export function EventDialog({
   data,
   workspaceId,
   event,
+  occurrence,
   start,
   onOpenDocument,
   onClose,
@@ -69,7 +80,24 @@ export function EventDialog({
   const remove = useDeleteEvent(data, workspaceId);
   const firstMinute = event?.startMinute ?? start?.startMinute ?? 9 * 60;
   const [title, setTitle] = useState(event?.title ?? "");
-  const [date, setDate] = useState(event?.date ?? start?.date ?? "");
+  const shownDate = occurrence ?? event?.date ?? start?.date ?? "";
+  const [date, setDate] = useState(shownDate);
+  const [repeat, setRepeat] = useState<RepeatRule | null>(
+    event?.repeat
+      ? {
+          frequency: event.repeat.frequency,
+          interval: event.repeat.interval,
+          weekdays: event.repeat.weekdays,
+          until: event.repeat.until,
+        }
+      : null,
+  );
+  const series = event?.repeat ? event : undefined;
+  // A change to a repeating event waits here until it is said whether it
+  // is for this occurrence or all of them.
+  const [asking, setAsking] = useState<
+    { action: "save"; draft: CalendarEventDraft } | { action: "delete" }
+  >();
   const [allDay, setAllDay] = useState(
     event !== undefined && event.startMinute === null,
   );
@@ -82,7 +110,9 @@ export function EventDialog({
   const [color, setColor] = useState<TimetableColor>(event?.color ?? "blue");
   const [error, setError] = useState<string>();
 
-  const pending = create.isPending || update.isPending || remove.isPending;
+  const [working, setWorking] = useState(false);
+  const pending =
+    working || create.isPending || update.isPending || remove.isPending;
   const message =
     error ?? (create.error ?? update.error ?? remove.error)?.message;
 
@@ -96,19 +126,70 @@ export function EventDialog({
       location,
       notes,
       color,
+      repeat: repeat
+        ? { ...repeat, skipped: event?.repeat?.skipped ?? [] }
+        : null,
     });
     if (!result.ok) {
       setError(result.message);
       return;
     }
     setError(undefined);
-    if (event) {
+    if (series) {
+      setAsking({ action: "save", draft: result.value });
+    } else if (event) {
       update.mutate({ id: event.id, ...result.value }, { onSuccess: onClose });
     } else {
       create.mutate(
         { id: crypto.randomUUID(), ...result.value },
         { onSuccess: onClose },
       );
+    }
+  }
+
+  /** Runs a change to a repeating event, for one occurrence or all. */
+  async function apply(scope: "this" | "all") {
+    if (!series || !asking) return;
+    const when = shownDate;
+    const skipOccurrence = {
+      ...series,
+      repeat: series.repeat
+        ? { ...series.repeat, skipped: [...series.repeat.skipped, when] }
+        : null,
+    };
+    setWorking(true);
+    try {
+      if (asking.action === "delete") {
+        if (scope === "all") await remove.mutateAsync(series.id);
+        else await update.mutateAsync(skipOccurrence);
+      } else if (scope === "this") {
+        // The occurrence leaves the series and becomes an event of its own.
+        await update.mutateAsync(skipOccurrence);
+        await create.mutateAsync({
+          id: crypto.randomUUID(),
+          ...asking.draft,
+          repeat: null,
+        });
+      } else {
+        // Moving the date moves the whole series by as many days.
+        const moved = daysBetween(when, asking.draft.date);
+        const result = validateEvent({
+          ...asking.draft,
+          date: addDays(series.date, moved),
+        });
+        if (!result.ok) {
+          setError(result.message);
+          setAsking(undefined);
+          return;
+        }
+        await update.mutateAsync({ id: series.id, ...result.value });
+      }
+      onClose();
+    } catch {
+      // The mutation's own error is shown.
+      setAsking(undefined);
+    } finally {
+      setWorking(false);
     }
   }
 
@@ -207,6 +288,12 @@ export function EventDialog({
             </div>
           </fieldset>
 
+          <RepeatFields
+            value={repeat}
+            start={series ? series.date : date}
+            onChange={setRepeat}
+          />
+
           <div className="grid gap-1.5">
             <Label htmlFor={ids.notes}>Notes (optional)</Label>
             <Textarea
@@ -233,25 +320,68 @@ export function EventDialog({
             </p>
           )}
 
-          <DialogFooter>
-            {event && (
-              <Button
-                type="button"
-                variant="destructive"
-                className="sm:mr-auto"
-                disabled={pending}
-                onClick={() => remove.mutate(event.id, { onSuccess: onClose })}
-              >
-                Delete event
+          {asking ? (
+            <fieldset className="grid gap-3 rounded-lg bg-foreground/4 p-3">
+              <legend className="sr-only">Which events</legend>
+              <p className="text-sm">
+                {asking.action === "delete"
+                  ? "This event repeats. Delete only this one, or every event in the series?"
+                  : "This event repeats. Change only this one, or every event in the series?"}
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => setAsking(undefined)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void apply("this")}
+                >
+                  This event
+                </Button>
+                <Button
+                  type="button"
+                  variant={
+                    asking.action === "delete" ? "destructive" : "default"
+                  }
+                  disabled={pending}
+                  onClick={() => void apply("all")}
+                >
+                  All events
+                </Button>
+              </div>
+            </fieldset>
+          ) : (
+            <DialogFooter>
+              {event && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="sm:mr-auto"
+                  disabled={pending}
+                  onClick={() =>
+                    series
+                      ? setAsking({ action: "delete" })
+                      : remove.mutate(event.id, { onSuccess: onClose })
+                  }
+                >
+                  Delete event
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={onClose}>
+                Cancel
               </Button>
-            )}
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {event ? "Save" : "Add event"}
-            </Button>
-          </DialogFooter>
+              <Button type="submit" disabled={pending}>
+                {event ? "Save" : "Add event"}
+              </Button>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>

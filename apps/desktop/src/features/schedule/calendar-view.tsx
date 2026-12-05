@@ -63,7 +63,9 @@ export function CalendarView({
   const [date, setDate] = useState(initialDate ?? today);
   // The event being added (where it starts) or edited (which one).
   const [adding, setAdding] = useState<EventStart>();
+  // The event open in its dialog, and which of its dates was opened.
   const [editingId, setEditingId] = useState(initialEventId);
+  const [editingDate, setEditingDate] = useState<string>();
 
   const timetables = useTimetables(data, workspaceId);
   const allEntries = useAllTimetableEntries(data, timetables.data ?? []);
@@ -154,7 +156,10 @@ export function CalendarView({
             days={days}
             month={date.slice(0, 7)}
             onOpenDay={openDay}
-            onOpenEvent={(event: CalendarEvent) => setEditingId(event.id)}
+            onOpenEvent={(event: CalendarEvent) => {
+              setEditingId(event.id);
+              setEditingDate(event.date);
+            }}
           />
         ) : (
           <TimeGrid
@@ -165,7 +170,10 @@ export function CalendarView({
             onAddAt={(target, hour) =>
               setAdding({ date: target, startMinute: hour * 60 })
             }
-            onOpenEvent={(event) => setEditingId(event.id)}
+            onOpenEvent={(event) => {
+              setEditingId(event.id);
+              setEditingDate(event.date);
+            }}
           />
         )}
       </div>
@@ -180,10 +188,11 @@ export function CalendarView({
       )}
       {editing && (
         <EventDialog
-          key={editing.id}
+          key={`${editing.id}-${editingDate ?? ""}`}
           data={data}
           workspaceId={workspaceId}
           event={editing}
+          occurrence={editing.repeat ? (editingDate ?? initialDate) : undefined}
           onOpenDocument={onOpenDocument}
           onClose={() => setEditingId(undefined)}
         />

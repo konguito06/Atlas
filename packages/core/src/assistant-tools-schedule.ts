@@ -14,13 +14,21 @@ import {
   linksTo,
   minutesOf,
   quoted,
+  repeatInput,
   restoreLinks,
+  ruleOf,
   time,
   timetableSettingsOf,
   tool,
 } from "./assistant-tool";
 import { formatLocalDate } from "./dates";
-import { validateEvent } from "./events";
+import { eventOccursOn, validateEvent } from "./events";
+import { describeRepeat } from "./recurrence";
+
+/** "Every week" as it reads in the middle of a sentence. */
+const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 import {
   minutesToTime,
   validateTimetable,
@@ -55,7 +63,7 @@ export const SCHEDULE_TOOLS = [
     name: "create_event",
     doing: "Adding an event",
     description:
-      "Adds an event to the calendar on one date, with a start and end time or for the whole day. The person is asked to allow it first, so only call it when they asked for something to be scheduled.",
+      "Adds an event to the calendar on a date, with a start and end time or for the whole day. With repeat, it repeats from that date: every few days, weeks (on chosen weekdays), months or years, until a date or forever. The person is asked to allow it first, so only call it when they asked for something to be scheduled.",
     input: z.object({
       title: z.string().min(1).max(100),
       date,
@@ -64,11 +72,15 @@ export const SCHEDULE_TOOLS = [
       location: z.string().max(100).optional(),
       notes: z.string().max(5000).optional(),
       color: color.optional(),
+      repeat: repeatInput.optional(),
     }),
-    summary: ({ title, date: on, startTime, endTime: end }, { today }) =>
+    summary: (
+      { title, date: on, startTime, endTime: end, repeat },
+      { today },
+    ) =>
       `Add the event ${quoted(title)} on ${formatLocalDate(on, today)}, ${
         startTime && end ? `${startTime} to ${end}` : "all day"
-      }`,
+      }${repeat ? `, repeating ${lowerFirst(describeRepeat(on, ruleOf(repeat), today))}` : ""}`,
     async run(input, context) {
       const checked = validateEvent({
         title: input.title,
@@ -78,6 +90,7 @@ export const SCHEDULE_TOOLS = [
         location: input.location ?? "",
         notes: input.notes ?? "",
         color: input.color ?? "blue",
+        repeat: input.repeat ? { ...ruleOf(input.repeat), skipped: [] } : null,
       });
       if (!checked.ok) throw new Error(checked.message);
       const created = await context.data.createEvent({
@@ -94,7 +107,7 @@ export const SCHEDULE_TOOLS = [
     name: "update_event",
     doing: "Updating an event",
     description:
-      "Changes an event, by the id that get_schedule or search_workspace returned: title, date, times, place, notes or colour. To make it last all day, set allDay to true; to give an all-day event times, pass both startTime and endTime. Pass only what changes. The person is asked to allow it first.",
+      "Changes an event, by the id that get_schedule or search_workspace returned: title, date, times, place, notes, colour or how it repeats (repeat null stops it repeating). For a repeating event this changes the whole series, and date is the series' first date. To make it last all day, set allDay to true; to give an all-day event times, pass both startTime and endTime. Pass only what changes. The person is asked to allow it first.",
     input: z
       .object({
         id,
@@ -106,6 +119,7 @@ export const SCHEDULE_TOOLS = [
         location: z.string().max(100).optional(),
         notes: z.string().max(5000).optional(),
         color: color.optional(),
+        repeat: repeatInput.nullable().optional(),
       })
       .refine(changesSomething, { message: "Say what to change." })
       .refine(
@@ -132,8 +146,17 @@ export const SCHEDULE_TOOLS = [
         change.notes !== undefined &&
           (change.notes.trim() ? "replace its notes" : "clear its notes"),
         change.color !== undefined && `make it ${change.color}`,
+        change.repeat === null && "stop it repeating",
+        change.repeat &&
+          `make it repeat ${lowerFirst(
+            describeRepeat(
+              change.date ?? event.date,
+              ruleOf(change.repeat),
+              context.today,
+            ),
+          )}`,
       ].filter(Boolean);
-      return `Change the event ${quoted(event.title)} on ${formatLocalDate(
+      return `Change the ${event.repeat ? "repeating event" : "event"} ${quoted(event.title)} ${event.repeat ? "from" : "on"} ${formatLocalDate(
         event.date,
         context.today,
       )}: ${parts.join(", ")}`;
@@ -158,6 +181,15 @@ export const SCHEDULE_TOOLS = [
         location: change.location ?? event.location,
         notes: change.notes ?? event.notes,
         color: change.color ?? event.color,
+        repeat:
+          change.repeat === undefined
+            ? (event.repeat ?? null)
+            : change.repeat === null
+              ? null
+              : {
+                  ...ruleOf(change.repeat),
+                  skipped: event.repeat?.skipped ?? [],
+                },
       });
       if (!checked.ok) throw new Error(checked.message);
       const saved = await context.data.updateEvent(eventId, checked.value);
@@ -177,17 +209,48 @@ export const SCHEDULE_TOOLS = [
     name: "delete_event",
     doing: "Deleting an event",
     description:
-      "Deletes an event for good, by the id that get_schedule or search_workspace returned. The person is asked to allow it first.",
-    input: z.object({ id }),
-    summary: async ({ id: eventId }, context) => {
+      "Deletes an event for good, by the id that get_schedule or search_workspace returned. For a repeating event, pass onlyDate to delete just that occurrence; without it the whole series goes. The person is asked to allow it first.",
+    input: z.object({
+      id,
+      onlyDate: date
+        .optional()
+        .describe("For a repeating event: the one date to delete"),
+    }),
+    summary: async ({ id: eventId, onlyDate }, context) => {
       const event = await findEvent(context, eventId);
-      return `Delete the event ${quoted(event.title)} on ${formatLocalDate(
-        event.date,
-        context.today,
-      )}, ${span(event.startMinute, event.endMinute)}.`;
+      if (onlyDate) {
+        return `Delete ${quoted(event.title)} on ${formatLocalDate(
+          onlyDate,
+          context.today,
+        )} only; the rest of the series stays`;
+      }
+      return event.repeat
+        ? `Delete the repeating event ${quoted(event.title)} (${lowerFirst(
+            describeRepeat(event.date, event.repeat, context.today),
+          )}), every occurrence`
+        : `Delete the event ${quoted(event.title)} on ${formatLocalDate(
+            event.date,
+            context.today,
+          )}, ${span(event.startMinute, event.endMinute)}.`;
     },
-    async run({ id: eventId }, context) {
+    async run({ id: eventId, onlyDate }, context) {
       const event = await findEvent(context, eventId);
+      if (onlyDate) {
+        if (!event.repeat || !eventOccursOn(event, onlyDate)) {
+          throw new Error("That event does not happen on that date.");
+        }
+        await context.data.updateEvent(eventId, {
+          ...eventDraftOf(event),
+          repeat: {
+            ...event.repeat,
+            skipped: [...event.repeat.skipped, onlyDate],
+          },
+        });
+        context.onUndo?.(async () => {
+          await context.data.updateEvent(eventId, eventDraftOf(event));
+        });
+        return { deleted: true, title: event.title, date: onlyDate };
+      }
       const links = await linksTo(context, "event", [event.id]);
       await context.data.deleteEvent(eventId);
       context.onUndo?.(async () => {

@@ -4,6 +4,7 @@ import type { CalendarEvent, CalendarEventDraft } from "./events";
 import type { Exam, ExamDraft } from "./exams";
 import type { Folder } from "./library";
 import type { DocumentLink, LinkKind } from "./links";
+import { REPEAT_FREQUENCIES, type RepeatRule } from "./recurrence";
 import type { Project, Task, TaskDraft } from "./tasks";
 import {
   TIMETABLE_COLORS,
@@ -12,6 +13,7 @@ import {
   type TimetableEntryDraft,
   type TimetableSettings,
   timeToMinutes,
+  type Weekday,
 } from "./timetables";
 
 // What every assistant tool is made of, and what several tools share. The
@@ -63,6 +65,29 @@ export const endTime = z
   .describe("A 24-hour time as HH:MM; 24:00 is midnight at the end of the day");
 export const color = z.enum(TIMETABLE_COLORS);
 export const id = z.string().min(1);
+/** How something repeats, as the model writes it. */
+export const repeatInput = z
+  .object({
+    frequency: z.enum(REPEAT_FREQUENCIES),
+    interval: z.number().int().min(1).max(99).default(1),
+    weekdays: z
+      .array(z.number().int().min(1).max(7))
+      .default([])
+      .describe(
+        "For weekly: the weekdays, 1 is Monday; empty means the start date's weekday",
+      ),
+    until: z.iso
+      .date()
+      .nullable()
+      .default(null)
+      .describe("The last date, or null for forever"),
+  })
+  .describe("How it repeats");
+
+/** A repeat as the model wrote it, as a rule. */
+export function ruleOf(input: z.infer<typeof repeatInput>): RepeatRule {
+  return { ...input, weekdays: input.weekdays as Weekday[] };
+}
 
 /** Minutes after midnight for an HH:MM the schema already checked. */
 export function minutesOf(clock: string): number {
@@ -185,7 +210,16 @@ export function examDraftOf({
 
 export function eventDraftOf(event: CalendarEvent): CalendarEventDraft {
   const { title, date, startMinute, endMinute, location, notes, color } = event;
-  return { title, date, startMinute, endMinute, location, notes, color };
+  return {
+    title,
+    date,
+    startMinute,
+    endMinute,
+    location,
+    notes,
+    color,
+    repeat: event.repeat ?? null,
+  };
 }
 
 export function timetableSettingsOf({

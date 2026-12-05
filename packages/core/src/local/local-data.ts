@@ -4,7 +4,7 @@ import {
   documentToPlainText,
   parseDocument,
 } from "../document";
-import type { CalendarEvent } from "../events";
+import type { CalendarEvent, EventRepeat } from "../events";
 import type { Exam } from "../exams";
 import type { DocumentType, FileKind, Folder } from "../library";
 import type { DocumentLink, LinkKind } from "../links";
@@ -69,6 +69,7 @@ interface EventRow {
   location: string;
   notes: string;
   color: string;
+  repeat: string | null;
   created_at: string;
 }
 
@@ -113,7 +114,7 @@ const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
   "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, completed_at, created_at";
 const EVENT_COLUMNS =
-  "id, title, date, start_minute, end_minute, location, notes, color, created_at";
+  "id, title, date, start_minute, end_minute, location, notes, color, repeat, created_at";
 const EXAM_COLUMNS = "id, subject, date, time, location, notes, created_at";
 const PROJECT_COLUMNS = "id, name, color";
 const TIMETABLE_COLUMNS = "id, name, days, start_hour, end_hour";
@@ -175,6 +176,7 @@ function toEvent(row: EventRow): CalendarEvent {
     location: row.location,
     notes: row.notes,
     color: row.color as TimetableColor,
+    ...(row.repeat ? { repeat: JSON.parse(row.repeat) as EventRepeat } : {}),
     createdAt: row.created_at,
   };
 }
@@ -700,7 +702,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const timestamp = now();
       await write(
         message,
-        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, repeat, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.title,
@@ -710,6 +712,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.location,
           draft.notes,
           draft.color,
+          draft.repeat ? JSON.stringify(draft.repeat) : null,
           timestamp,
           timestamp,
         ],
@@ -721,7 +724,10 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const message = "Could not save the event.";
       await write(
         message,
-        "UPDATE events SET title = ?, date = ?, start_minute = ?, end_minute = ?, location = ?, notes = ?, color = ?, updated_at = ? WHERE id = ?",
+        // Leaving repeat out keeps it; null makes the event a single one.
+        `UPDATE events SET title = ?, date = ?, start_minute = ?, end_minute = ?, location = ?, notes = ?, color = ?,${
+          draft.repeat === undefined ? "" : " repeat = ?,"
+        } updated_at = ? WHERE id = ?`,
         [
           draft.title,
           draft.date,
@@ -730,6 +736,9 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.location,
           draft.notes,
           draft.color,
+          ...(draft.repeat === undefined
+            ? []
+            : [draft.repeat ? JSON.stringify(draft.repeat) : null]),
           now(),
           id,
         ],

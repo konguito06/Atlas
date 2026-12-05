@@ -1,5 +1,12 @@
 import { z } from "zod";
-import type { Validated } from "./dates";
+import { addDays, type Validated } from "./dates";
+import {
+  lastRepeat,
+  nextRepeat,
+  type RepeatRule,
+  repeatRuleSchema,
+  repeatsOn,
+} from "./recurrence";
 import { TIMETABLE_COLORS, type TimetableColor } from "./timetables";
 
 export const EVENT_TITLE_MAX_LENGTH = 100;
@@ -7,9 +14,17 @@ export const EVENT_LOCATION_MAX_LENGTH = 100;
 export const EVENT_NOTES_MAX_LENGTH = 5000;
 
 /**
- * What a person fills in for something that happens on one date: a
- * meeting, a trip, a study session. A timetable entry repeats every week;
- * an event does not.
+ * How an event repeats: a rule from its date, and the dates taken out of
+ * the series (an occurrence deleted, or edited into an event of its own).
+ */
+export interface EventRepeat extends RepeatRule {
+  skipped: string[];
+}
+
+/**
+ * What a person fills in for something that happens on a date: a meeting,
+ * a trip, a study session. It can repeat; one stored event is then the
+ * whole series, and the calendar works out each occurrence.
  */
 export interface CalendarEventDraft {
   title: string;
@@ -22,6 +37,8 @@ export interface CalendarEventDraft {
   notes: string;
   /** Events share the timetable's palette, so colours mean one thing. */
   color: TimetableColor;
+  /** How it repeats; absent or null for a single event. */
+  repeat?: EventRepeat | null;
 }
 
 export interface CalendarEvent extends CalendarEventDraft {
@@ -56,6 +73,10 @@ const eventSchema = z
         `Keep the notes under ${EVENT_NOTES_MAX_LENGTH} characters.`,
       ),
     color: z.enum(TIMETABLE_COLORS),
+    repeat: repeatRuleSchema
+      .extend({ skipped: z.array(z.iso.date()) })
+      .nullable()
+      .optional(),
   })
   .refine(
     (event) => (event.startMinute === null) === (event.endMinute === null),
@@ -67,7 +88,10 @@ const eventSchema = z
       event.endMinute === null ||
       event.endMinute > event.startMinute,
     { message: "The end must be after the start." },
-  );
+  )
+  .refine((event) => !event.repeat?.until || event.repeat.until >= event.date, {
+    message: "The repeat must end on or after the event's date.",
+  });
 
 export function validateEvent(
   draft: CalendarEventDraft,
@@ -81,13 +105,80 @@ export function validateEvent(
       };
 }
 
-/** Events today or later, soonest first; whole-day ones lead their day. */
+/** Whether an event, or one of its repeats, falls on a date. */
+export function eventOccursOn(event: CalendarEvent, date: string): boolean {
+  if (!event.repeat) return event.date === date;
+  return (
+    repeatsOn(event.date, event.repeat, date) &&
+    !event.repeat.skipped.includes(date)
+  );
+}
+
+/**
+ * The event as it happens on one date: the series' event with that date.
+ * Its id is the series', so opening it opens the series.
+ */
+export function occurrenceOn(
+  event: CalendarEvent,
+  date: string,
+): CalendarEvent {
+  return date === event.date ? event : { ...event, date };
+}
+
+/** The first occurrence on or after a date, or none. */
+export function nextOccurrence(
+  event: CalendarEvent,
+  onOrAfter: string,
+): CalendarEvent | undefined {
+  if (!event.repeat) return event.date >= onOrAfter ? event : undefined;
+  let date: string | null = onOrAfter;
+  if (!eventOccursOn(event, date)) {
+    date = nextRepeat(event.date, event.repeat, date);
+    while (date !== null && event.repeat.skipped.includes(date)) {
+      date = nextRepeat(event.date, event.repeat, date);
+    }
+  }
+  return date === null ? undefined : occurrenceOn(event, date);
+}
+
+/**
+ * The last occurrence, or none for a series that goes on forever. Every
+ * occurrence skipped leaves the series with none.
+ */
+export function lastOccurrence(
+  event: CalendarEvent,
+): CalendarEvent | undefined {
+  if (!event.repeat) return event;
+  const repeat = event.repeat;
+  let date = lastRepeat(event.date, repeat);
+  if (date === null) return undefined;
+  while (date !== null && repeat.skipped.includes(date)) {
+    // Walk back to the occurrence before the skipped one.
+    let day = addDays(date, -1);
+    date = null;
+    for (; day >= event.date; day = addDays(day, -1)) {
+      if (repeatsOn(event.date, repeat, day)) {
+        date = day;
+        break;
+      }
+    }
+  }
+  return date === null ? undefined : occurrenceOn(event, date);
+}
+
+/**
+ * Events today or later, soonest first; whole-day ones lead their day. A
+ * repeating event appears once, at its next occurrence.
+ */
 export function upcomingEvents(
   events: CalendarEvent[],
   today: string,
 ): CalendarEvent[] {
   return events
-    .filter((event) => event.date >= today)
+    .flatMap((event) => {
+      const next = nextOccurrence(event, today);
+      return next ? [next] : [];
+    })
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
@@ -101,6 +192,7 @@ export interface EventsData {
   createEvent(
     input: { id: string; workspaceId: string } & CalendarEventDraft,
   ): Promise<CalendarEvent>;
+  /** Leaving `repeat` out keeps how it repeats; null stops it repeating. */
   updateEvent(id: string, draft: CalendarEventDraft): Promise<CalendarEvent>;
   deleteEvent(id: string): Promise<void>;
 }

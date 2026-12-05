@@ -198,6 +198,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE documents
     ADD COLUMN auto_trash INTEGER NOT NULL DEFAULT 0 CHECK (auto_trash IN (0, 1));
   `,
+  // Repeating events: the rule and its skipped dates, as JSON.
+  `
+  ALTER TABLE events ADD COLUMN repeat TEXT;
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

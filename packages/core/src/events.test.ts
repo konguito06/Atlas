@@ -1,5 +1,13 @@
-import { expect, test } from "vitest";
-import { upcomingEvents, validateEvent } from "./events";
+import { describe, expect, test } from "vitest";
+import {
+  type CalendarEvent,
+  eventOccursOn,
+  lastOccurrence,
+  nextOccurrence,
+  occurrenceOn,
+  upcomingEvents,
+  validateEvent,
+} from "./events";
 
 const draft = {
   title: " Dentist ",
@@ -60,4 +68,79 @@ test("upcomingEvents drops past events and runs soonest first", () => {
       "2026-11-13",
     ).map((event) => event.title),
   ).toEqual(["Whole day", "Morning", "Afternoon", "Later"]);
+});
+
+describe("repeating events", () => {
+  const rule = {
+    frequency: "weekly" as const,
+    interval: 1,
+    weekdays: [],
+    until: "2026-11-30",
+    skipped: ["2026-11-16"],
+  };
+  const weekly: CalendarEvent = {
+    id: "seminar",
+    title: "Seminar",
+    date: "2026-11-09",
+    startMinute: 600,
+    endMinute: 660,
+    location: "",
+    notes: "",
+    color: "blue",
+    createdAt: "2026-11-01T10:00:00.000Z",
+    repeat: {
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [],
+      until: "2026-11-30",
+      skipped: ["2026-11-16"],
+    },
+  };
+
+  test("occur on each date of the rule, except the skipped ones", () => {
+    expect(eventOccursOn(weekly, "2026-11-09")).toBe(true);
+    expect(eventOccursOn(weekly, "2026-11-16")).toBe(false);
+    expect(eventOccursOn(weekly, "2026-11-23")).toBe(true);
+    expect(eventOccursOn(weekly, "2026-12-07")).toBe(false);
+    expect(occurrenceOn(weekly, "2026-11-23")).toMatchObject({
+      id: "seminar",
+      date: "2026-11-23",
+    });
+  });
+
+  test("their next occurrence skips what was skipped", () => {
+    expect(nextOccurrence(weekly, "2026-11-10")?.date).toBe("2026-11-23");
+    expect(nextOccurrence(weekly, "2026-12-01")).toBeUndefined();
+  });
+
+  test("their last occurrence is the last one left, or none when they go on forever", () => {
+    expect(lastOccurrence(weekly)?.date).toBe("2026-11-30");
+    expect(
+      lastOccurrence({
+        ...weekly,
+        repeat: { ...rule, skipped: ["2026-11-30", "2026-11-23"] },
+      })?.date,
+    ).toBe("2026-11-16");
+    expect(
+      lastOccurrence({ ...weekly, repeat: { ...rule, until: null } }),
+    ).toBeUndefined();
+  });
+
+  test("appear once among upcoming events, at their next occurrence", () => {
+    expect(
+      upcomingEvents([weekly], "2026-11-17").map((event) => event.date),
+    ).toEqual(["2026-11-23"]);
+  });
+
+  test("must not end before they start", () => {
+    expect(
+      validateEvent({
+        ...weekly,
+        repeat: { ...rule, until: "2026-11-01" },
+      }),
+    ).toEqual({
+      ok: false,
+      message: "The repeat must end on or after the event's date.",
+    });
+  });
 });

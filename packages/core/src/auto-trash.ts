@@ -1,6 +1,6 @@
 import type { DocumentSummary } from "./data";
 import { toLocalDate } from "./dates";
-import type { CalendarEvent } from "./events";
+import { type CalendarEvent, lastOccurrence } from "./events";
 import type { DocumentLink } from "./links";
 
 // Auto-delete (decision 0006): a document set to it moves to the trash once
@@ -16,7 +16,11 @@ export function eventHasEnded(event: CalendarEvent, now: Date): boolean {
   return now.getHours() * 60 + now.getMinutes() >= event.endMinute;
 }
 
-/** The latest of a document's linked events, which decides when it goes. */
+/**
+ * The latest occurrence among a document's linked events, which decides
+ * when it goes; for a repeating event, its last occurrence. Undefined when
+ * it is linked to no event, or to one that repeats forever, so it never goes.
+ */
 export function lastLinkedEvent(
   documentId: string,
   links: DocumentLink[],
@@ -27,8 +31,11 @@ export function lastLinkedEvent(
       .filter((link) => link.documentId === documentId && link.kind === "event")
       .map((link) => link.targetId),
   );
-  return events
+  const lasts = events
     .filter((event) => linked.has(event.id))
+    .map((event) => lastOccurrence(event));
+  if (lasts.some((last) => last === undefined)) return undefined;
+  return (lasts as CalendarEvent[])
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||

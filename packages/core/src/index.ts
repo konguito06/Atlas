@@ -19,6 +19,7 @@ export * from "./local/local-data";
 export * from "./local/migrations";
 export * from "./local/sql-database";
 export * from "./openai";
+export * from "./recurrence";
 export * from "./schedule";
 export * from "./search";
 export * from "./supabase";

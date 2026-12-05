@@ -623,6 +623,39 @@ export function describeAtlasData(
         color: "rose" as const,
       };
 
+      test("a repeating event keeps its rule, which an update can keep, change or stop", async () => {
+        const seriesId = randomUUID();
+        const repeat = {
+          frequency: "weekly" as const,
+          interval: 2,
+          weekdays: [1, 3] as (1 | 3)[],
+          until: "2027-01-31",
+          skipped: ["2026-11-25"],
+        };
+        const created = await data.createEvent({
+          id: seriesId,
+          workspaceId,
+          ...draft,
+          title: "Seminar",
+          repeat,
+        });
+        expect(created.repeat).toEqual(repeat);
+
+        const { repeat: _kept, ...withoutRepeat } = created;
+        const renamed = await data.updateEvent(seriesId, {
+          ...withoutRepeat,
+          title: "Seminar 2",
+        });
+        expect(renamed.repeat).toEqual(repeat);
+
+        const stopped = await data.updateEvent(seriesId, {
+          ...withoutRepeat,
+          repeat: null,
+        });
+        expect(stopped.repeat).toBeUndefined();
+        await data.deleteEvent(seriesId);
+      });
+
       test("an event is created and listed", async () => {
         const created = await data.createEvent({
           id: eventId,

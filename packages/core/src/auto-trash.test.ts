@@ -92,3 +92,42 @@ test("a document goes only when it is set to, and every linked event is over", (
     ),
   ).toEqual(["done"]);
 });
+
+test("a repeating event counts as over after its last occurrence, and never if it goes on forever", () => {
+  const series = {
+    ...event("series", "2026-11-02", 540, 600),
+    repeat: {
+      frequency: "weekly" as const,
+      interval: 1,
+      weekdays: [],
+      until: "2026-11-16",
+      skipped: [],
+    },
+  };
+  const forever = {
+    ...series,
+    id: "forever",
+    repeat: { ...series.repeat, until: null },
+  };
+  const links = [
+    link("ends", "event", "series"),
+    link("never", "event", "forever"),
+  ];
+
+  expect(
+    documentsDueForTrash(
+      [doc("ends"), doc("never")],
+      links,
+      [series, forever],
+      now,
+    ),
+  ).toEqual([]);
+  expect(
+    documentsDueForTrash(
+      [doc("ends"), doc("never")],
+      links,
+      [series, forever],
+      new Date(2026, 10, 16, 10, 30),
+    ),
+  ).toEqual(["ends"]);
+});
