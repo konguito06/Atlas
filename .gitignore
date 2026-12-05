@@ -21,3 +21,6 @@ android/
 
 # Playwright MCP output
 .playwright-mcp/
+
+# graphify knowledge graph (local)
+graphify-out/
