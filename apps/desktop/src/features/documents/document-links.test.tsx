@@ -159,3 +159,85 @@ test("an event and an exam show their documents, which can be unlinked", async (
   );
   await waitFor(() => expect(linkedInDialog()).toEqual(["Reading notes"]));
 });
+
+const past = eventNamed("Field trip", "2020-03-02", 540, 600, { id: "trip" });
+const permissionSlip = documentNamed("Permission slip", "slip");
+
+test("auto-delete is offered once a document is linked to an event", async () => {
+  renderApp(createFakeData({ documents: [slides], events: [lecture] }));
+  await openDocument("Lecture slides");
+  expect(
+    screen.queryByLabelText(/Move to the trash after its events are over/),
+  ).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Link to a task, event or exam…" }),
+  );
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Link to" })).getByRole(
+      "button",
+      { name: "Link to History lecture" },
+    ),
+  );
+
+  const box = (await screen.findByLabelText(
+    /Move to the trash after its events are over/,
+  )) as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  expect(screen.getByText(/^After History lecture, /)).toBeDefined();
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(true));
+});
+
+test("a document whose events are over goes to the trash, and comes back with auto-delete off", async () => {
+  renderApp(
+    createFakeData({
+      documents: [
+        { ...permissionSlip, autoTrash: true },
+        { ...slides, autoTrash: true },
+      ],
+      events: [past, lecture],
+      links: [
+        { documentId: "slip", kind: "event", targetId: "trip" },
+        { documentId: "slides", kind: "event", targetId: "lecture" },
+      ],
+    }),
+  );
+  await section("Documents");
+
+  // The slip's only event is long over; the slides' lecture is still to come.
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Open Permission slip" }),
+    ).toBeNull(),
+  );
+  expect(
+    screen.getByRole("button", { name: "Open Lecture slides" }),
+  ).toBeDefined();
+
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Library" })).getByRole(
+      "button",
+      { name: "Trash" },
+    ),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Restore Permission slip" }),
+  );
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Library" })).getByRole(
+      "button",
+      { name: "All documents" },
+    ),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Open Permission slip" }),
+  );
+  expect(
+    (
+      (await screen.findByLabelText(
+        /Move to the trash after its events are over/,
+      )) as HTMLInputElement
+    ).checked,
+  ).toBe(false);
+});

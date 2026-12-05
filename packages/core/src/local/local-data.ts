@@ -38,6 +38,7 @@ interface DocumentRow {
   file_original_name: string | null;
   file_size: number | null;
   file_kind: string | null;
+  auto_trash: number;
 }
 
 interface TrashedRow extends DocumentRow {
@@ -107,7 +108,7 @@ interface EntryRow {
 }
 
 const DOCUMENT_COLUMNS =
-  "id, title, type, favorite, folder_id, created_at, updated_at, file_stored_name, file_original_name, file_size, file_kind";
+  "id, title, type, favorite, folder_id, created_at, updated_at, file_stored_name, file_original_name, file_size, file_kind, auto_trash";
 const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
   "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, completed_at, created_at";
@@ -138,6 +139,7 @@ function toDocument(row: DocumentRow): DocumentSummary {
           },
         }
       : {}),
+    ...(row.auto_trash === 1 ? { autoTrash: true as const } : {}),
   };
 }
 
@@ -343,6 +345,10 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         assignments.push("folder_id = ?");
         params.push(change.folderId);
       }
+      if (change.autoTrash !== undefined) {
+        assignments.push("auto_trash = ?");
+        params.push(change.autoTrash ? 1 : 0);
+      }
       if (assignments.length > 0) {
         await write(
           message,
@@ -448,7 +454,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const message = "Could not restore the document.";
       await write(
         message,
-        "UPDATE documents SET deleted_at = NULL WHERE id = ?",
+        "UPDATE documents SET deleted_at = NULL, auto_trash = 0 WHERE id = ?",
         [id],
       );
       return toDocument(

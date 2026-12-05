@@ -188,7 +188,10 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     organizeDocument: async (id, change) => {
       const current = documents.find((document) => document.id === id);
       if (!current) throw new Error("Could not update the document.");
-      const saved = { ...current, ...change };
+      const { autoTrash, ...rest } = change;
+      const saved: DocumentSummary = { ...current, ...rest };
+      if (autoTrash === true) saved.autoTrash = true;
+      if (autoTrash === false) delete saved.autoTrash;
       documents = documents.map((document) =>
         document.id === id ? saved : document,
       );
@@ -251,7 +254,11 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     restoreDocument: async (id) => {
       const current = trash.find((document) => document.id === id);
       if (!current) throw new Error("Could not restore the document.");
-      const { deletedAt: _deletedAt, ...restored } = current;
+      const {
+        deletedAt: _deletedAt,
+        autoTrash: _autoTrash,
+        ...restored
+      } = current;
       trash = trash.filter((document) => document.id !== id);
       documents = [restored, ...documents];
       return restored;

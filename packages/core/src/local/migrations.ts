@@ -193,6 +193,11 @@ const MIGRATIONS: string[] = [
     CHECK (file_kind IS NULL OR file_kind IN ('pdf', 'image', 'other'));
   ALTER TABLE documents ADD COLUMN file_text TEXT;
   `,
+  // Auto-delete: a document can go to the trash once its events are over.
+  `
+  ALTER TABLE documents
+    ADD COLUMN auto_trash INTEGER NOT NULL DEFAULT 0 CHECK (auto_trash IN (0, 1));
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

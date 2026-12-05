@@ -4,13 +4,16 @@ import {
   type DocumentLink,
   formatLocalDate,
   type LinkKind,
+  lastLinkedEvent,
   linksOfDocument,
   sameLink,
+  TRASH_RETENTION_DAYS,
   toLocalDate,
   useDocumentLinks,
   useEvents,
   useExams,
   useLinkActions,
+  useOrganizeDocument,
   useTasks,
 } from "@atlas/core";
 import {
@@ -20,7 +23,7 @@ import {
   type LucideIcon,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,16 +111,22 @@ export function DocumentLinks({
   data,
   workspaceId,
   documentId,
+  autoTrash = false,
   onGo,
 }: {
   data: AtlasData;
   workspaceId: string;
   documentId: string;
+  /** Whether it goes to the trash once its linked events are over. */
+  autoTrash?: boolean;
   /** Goes to a linked task, event or exam. */
   onGo?: (destination: Destination) => void;
 }) {
   const links = useDocumentLinks(data, workspaceId);
   const { link, unlink } = useLinkActions(data, workspaceId);
+  const organize = useOrganizeDocument(data, workspaceId);
+  const events = useEvents(data, workspaceId);
+  const autoTrashId = useId();
   const targets = useTargets(data, workspaceId);
   const [picking, setPicking] = useState(false);
   const mine = linksOfDocument(links.data ?? [], documentId);
@@ -128,7 +137,12 @@ export function DocumentLinks({
     );
     return target ? [target] : [];
   });
-  const error = links.error ?? link.error ?? unlink.error;
+  const error = links.error ?? link.error ?? unlink.error ?? organize.error;
+  const lastEvent = lastLinkedEvent(
+    documentId,
+    links.data ?? [],
+    events.data ?? [],
+  );
 
   return (
     <section aria-label="Linked to" className="mt-4">
@@ -186,6 +200,34 @@ export function DocumentLinks({
           {linked.length ? "Link…" : "Link to a task, event or exam…"}
         </Button>
       </div>
+      {(lastEvent || autoTrash) && (
+        <div className="mt-3 flex items-start gap-2 text-sm">
+          <input
+            id={autoTrashId}
+            type="checkbox"
+            checked={autoTrash}
+            disabled={organize.isPending}
+            onChange={(event) =>
+              organize.mutate({
+                id: documentId,
+                autoTrash: event.target.checked,
+              })
+            }
+            className="atlas-check mt-0.5"
+          />
+          <label htmlFor={autoTrashId} className="grid gap-0.5">
+            <span>Move to the trash after its events are over</span>
+            <span className="text-muted-foreground">
+              {lastEvent
+                ? `After ${lastEvent.title}, ${formatLocalDate(
+                    lastEvent.date,
+                    toLocalDate(new Date()),
+                  )}. It can be restored for ${TRASH_RETENTION_DAYS} days.`
+                : "It is not linked to any event, so it stays."}
+            </span>
+          </label>
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error.message}

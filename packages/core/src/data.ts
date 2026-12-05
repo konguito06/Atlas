@@ -27,6 +27,11 @@ export interface DocumentSummary {
   updatedAt: string;
   /** Present on an imported file (type "file"): what was imported. */
   file?: StoredFile;
+  /**
+   * True when it should move to the trash once every event it is linked to
+   * has ended (decision 0006). Absent means no.
+   */
+  autoTrash?: true;
 }
 
 /** A document in the trash. */
@@ -80,10 +85,17 @@ export interface AtlasData
    * trash or not. Any other file in the files folder can be removed.
    */
   listStoredFileNames(workspaceId: string): Promise<string[]>;
-  /** Marks it as a favourite or files it; null takes it out of its folder. */
+  /**
+   * Marks it as a favourite, files it (null takes it out of its folder), or
+   * switches auto-delete on or off. None of this counts as editing it.
+   */
   organizeDocument(
     id: string,
-    change: { favorite?: boolean; folderId?: string | null },
+    change: {
+      favorite?: boolean;
+      folderId?: string | null;
+      autoTrash?: boolean;
+    },
   ): Promise<DocumentSummary>;
   renameDocument(id: string, title: string): Promise<DocumentSummary>;
   /**
@@ -102,7 +114,10 @@ export interface AtlasData
   trashDocument(id: string): Promise<void>;
   /** Most recently trashed first. */
   listTrash(workspaceId: string): Promise<TrashedDocument[]>;
-  /** Takes it out of the trash, as it was. */
+  /**
+   * Takes it out of the trash, as it was, except that auto-delete is
+   * switched off, so it does not go straight back.
+   */
   restoreDocument(id: string): Promise<DocumentSummary>;
   /** Deletes a document in the trash for good. */
   deleteDocumentForever(id: string): Promise<void>;

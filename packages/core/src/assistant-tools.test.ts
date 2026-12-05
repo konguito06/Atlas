@@ -665,6 +665,7 @@ describe("undo", () => {
       markdownToDocument("# Lisbon\n\n- Ferry"),
     );
     await data.createDocument({ id: "d2", workspaceId });
+    await data.organizeDocument("d2", { autoTrash: true });
     await data.linkDocument({ documentId: "d2", kind: "task", targetId: "t1" });
     await data.trashDocument("d2");
     await data.linkDocument({ documentId: "d1", kind: "task", targetId: "t1" });
@@ -674,6 +675,7 @@ describe("undo", () => {
       kind: "event",
       targetId: "e1",
     });
+    await data.organizeDocument("d1", { autoTrash: true });
     await data.linkDocument({ documentId: "d1", kind: "exam", targetId: "x1" });
   });
 
@@ -727,6 +729,7 @@ describe("undo", () => {
       { id: "d1", title: "Porto", folderId: null, favourite: true },
     ],
     ["update_document", { id: "d1", folderId: "f2" }],
+    ["update_document", { id: "d1", autoTrash: false }],
     ["trash_document", { id: "d1" }],
     ["restore_document", { id: "d2" }],
     ["link_document", { documentId: "d1", kind: "task", targetId: "t3" }],

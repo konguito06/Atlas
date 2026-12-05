@@ -5,6 +5,7 @@ export * from "./assistant";
 export * from "./assistant-engine";
 export * from "./assistant-tools";
 export * from "./auth";
+export * from "./auto-trash";
 export * from "./data";
 export * from "./dates";
 export * from "./document";

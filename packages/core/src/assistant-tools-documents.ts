@@ -170,6 +170,7 @@ export const DOCUMENT_TOOLS = [
             ? `${document.file.kind === "other" ? "file" : document.file.kind}: ${document.file.originalName}`
             : undefined,
           edited: document.updatedAt.slice(0, 10),
+          trashedAfterItsEvents: document.autoTrash,
           linkedTo: linkList(
             links.filter((link) => link.documentId === document.id),
             names,
@@ -317,13 +318,14 @@ export const DOCUMENT_TOOLS = [
     name: "update_document",
     doing: "Updating a document",
     description:
-      "Renames a document, files it in a folder or takes it out (folderId null), or marks it as a favourite or not, by the id that list_documents returned. Pass only what changes. The person is asked to allow it first.",
+      "Renames a document, files it in a folder or takes it out (folderId null), marks it as a favourite or not, or sets whether it moves to the trash once every event it is linked to is over (autoTrash), by the id that list_documents returned. Pass only what changes. The person is asked to allow it first.",
     input: z
       .object({
         id,
         title: title.optional(),
         folderId: id.nullable().optional(),
         favourite: z.boolean().optional(),
+        autoTrash: z.boolean().optional(),
       })
       .refine(changesSomething, { message: "Say what to change." }),
     summary: async (change, context) => {
@@ -337,6 +339,9 @@ export const DOCUMENT_TOOLS = [
         change.folderId === null && "take it out of its folder",
         change.favourite === true && "mark it as a favourite",
         change.favourite === false && "remove it from favourites",
+        change.autoTrash === true &&
+          "move it to the trash once its events are over",
+        change.autoTrash === false && "keep it after its events are over",
       ].filter(Boolean);
       return `Change the document ${quoted(document.title)}: ${parts.join(", ")}`;
     },
@@ -347,10 +352,13 @@ export const DOCUMENT_TOOLS = [
         await context.data.renameDocument(documentId, change.title.trim());
       }
       const saved =
-        change.folderId !== undefined || change.favourite !== undefined
+        change.folderId !== undefined ||
+        change.favourite !== undefined ||
+        change.autoTrash !== undefined
           ? await context.data.organizeDocument(documentId, {
               folderId: change.folderId,
               favorite: change.favourite,
+              autoTrash: change.autoTrash,
             })
           : await findDocument(context, documentId);
       context.onUndo?.(async () => {
@@ -361,6 +369,10 @@ export const DOCUMENT_TOOLS = [
           folderId: change.folderId === undefined ? undefined : before.folderId,
           favorite:
             change.favourite === undefined ? undefined : before.favorite,
+          autoTrash:
+            change.autoTrash === undefined
+              ? undefined
+              : before.autoTrash === true,
         });
       });
       return {
@@ -368,6 +380,7 @@ export const DOCUMENT_TOOLS = [
         title: saved.title,
         favourite: saved.favorite,
         folderId: saved.folderId,
+        autoTrash: saved.autoTrash === true,
       };
     },
   }),
@@ -384,6 +397,10 @@ export const DOCUMENT_TOOLS = [
       await context.data.trashDocument(documentId);
       context.onUndo?.(async () => {
         await context.data.restoreDocument(documentId);
+        // Restoring switches auto-delete off; put back what it was.
+        if (document.autoTrash) {
+          await context.data.organizeDocument(documentId, { autoTrash: true });
+        }
       });
       return { trashed: true, title: document.title };
     },
@@ -398,9 +415,14 @@ export const DOCUMENT_TOOLS = [
     summary: async ({ id: documentId }, context) =>
       `Restore ${quoted((await findTrashedDocument(context, documentId)).title)} from the trash`,
     async run({ id: documentId }, context) {
-      await findTrashedDocument(context, documentId);
+      const trashed = await findTrashedDocument(context, documentId);
       const restored = await context.data.restoreDocument(documentId);
-      context.onUndo?.(() => context.data.trashDocument(documentId));
+      context.onUndo?.(async () => {
+        if (trashed.autoTrash) {
+          await context.data.organizeDocument(documentId, { autoTrash: true });
+        }
+        await context.data.trashDocument(documentId);
+      });
       return { restored: true, title: restored.title };
     },
   }),

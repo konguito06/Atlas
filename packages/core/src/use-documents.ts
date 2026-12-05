@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { documentsDueForTrash } from "./auto-trash";
 import type { AtlasData, DocumentSummary } from "./data";
 import type { AtlasDocument } from "./document";
 import type { FileAccess } from "./files";
@@ -126,6 +127,40 @@ export function useTrashActions(data: AtlasData, workspaceId: string) {
 }
 
 const TRASH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const AUTO_TRASH_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * Moves to the trash the documents set to auto-delete whose linked events
+ * are all over: when the app opens, then every five minutes.
+ */
+export function useAutoTrash(data: AtlasData, workspaceId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    async function check() {
+      const [documents, links, events] = await Promise.all([
+        data.listDocuments(workspaceId),
+        data.listDocumentLinks(workspaceId),
+        data.listEvents(workspaceId),
+      ]);
+      const due = documentsDueForTrash(documents, links, events, new Date());
+      for (const id of due) await data.trashDocument(id);
+      if (due.length > 0) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: documentsKey(workspaceId),
+          }),
+          queryClient.invalidateQueries({ queryKey: trashKey(workspaceId) }),
+          queryClient.invalidateQueries({ queryKey: ["document-links"] }),
+        ]);
+      }
+    }
+    // Nothing to tell the person: the next check tries again.
+    const run = () => void check().catch(() => {});
+    run();
+    const timer = setInterval(run, AUTO_TRASH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [data, workspaceId, queryClient]);
+}
 
 /**
  * Deletes for good what has been in the trash longer than it keeps
@@ -237,6 +272,7 @@ export function useOrganizeDocument(data: AtlasData, workspaceId: string) {
       id: string;
       favorite?: boolean;
       folderId?: string | null;
+      autoTrash?: boolean;
     }) => data.organizeDocument(id, change),
     onSuccess: (saved) => {
       queryClient.setQueryData<DocumentSummary[]>(

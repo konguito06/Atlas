@@ -146,6 +146,23 @@ export function describeAtlasData(
         ).toBe(false);
       });
 
+      test("can be set to go to the trash after their events, without counting as edited", async () => {
+        const before = (await data.listDocuments(workspaceId)).find(
+          (document) => document.id === firstId,
+        );
+
+        const saved = await data.organizeDocument(firstId, { autoTrash: true });
+
+        expect(saved).toMatchObject({
+          autoTrash: true,
+          updatedAt: before?.updatedAt,
+        });
+        expect(
+          (await data.organizeDocument(firstId, { autoTrash: false }))
+            .autoTrash,
+        ).toBeUndefined();
+      });
+
       test("can be filed in a folder, created in one, and taken out again", async () => {
         const folderId = randomUUID();
         const folder = await data.createFolder({
@@ -205,7 +222,10 @@ export function describeAtlasData(
       });
 
       test("move to the trash, which takes them out of lists and search", async () => {
-        await data.organizeDocument(secondId, { favorite: true });
+        await data.organizeDocument(secondId, {
+          favorite: true,
+          autoTrash: true,
+        });
         await data.trashDocument(secondId);
 
         expect(
@@ -235,8 +255,11 @@ export function describeAtlasData(
         );
       });
 
-      test("come back from the trash as they were", async () => {
+      test("come back from the trash as they were, with auto-delete off", async () => {
+        const [trashed] = await data.listTrash(workspaceId);
+        expect(trashed?.id).toBe(secondId);
         const restored = await data.restoreDocument(secondId);
+        expect(restored.autoTrash).toBeUndefined();
 
         expect(restored).toMatchObject({
           id: secondId,

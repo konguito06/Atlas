@@ -150,6 +150,7 @@ export function DocumentPane({
         data={data}
         workspaceId={workspaceId}
         documentId={document.id}
+        autoTrash={document.autoTrash === true}
         onGo={onGo}
       />
 

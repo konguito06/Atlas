@@ -5,6 +5,7 @@ import {
   groupTasks,
   toLocalDate,
   useAssistantAccess,
+  useAutoTrash,
   useTasks,
   useTrashCleanup,
   useWorkspaces,
@@ -93,6 +94,7 @@ function WorkspaceLayout({
   );
   const connection = useAssistantAccess(assistant, data, workspace.id);
   useTrashCleanup(data, workspace.id, files);
+  useAutoTrash(data, workspace.id);
   const tasks = useTasks(data, workspace.id);
   const today = toLocalDate(useNow());
   const due = groupTasks(tasks.data ?? [], today);
