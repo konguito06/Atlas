@@ -318,8 +318,8 @@ test("Home lists the next events and leads to the schedule", async () => {
 
   await waitFor(() =>
     expect(rowsIn("Upcoming events")).toEqual([
-      "DentistToday at 15:00",
-      "LaterFri 20 Nov at 10:00",
+      "Fri13DentistToday at 15:00",
+      "Fri20LaterFri 20 Nov at 10:00",
     ]),
   );
 });

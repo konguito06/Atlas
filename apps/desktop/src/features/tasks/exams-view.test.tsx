@@ -258,11 +258,15 @@ test("Home shows the next exams and leads to the exams area", async () => {
 
   await waitFor(() =>
     expect(rowsIn("Upcoming exams")).toEqual([
-      "AlgorithmsTue 17 NovIn 4 days",
-      "StatisticsSat 12 DecIn 29 days",
+      "Tue17AlgorithmsIn 4 days",
+      "Sat12StatisticsIn 29 days",
     ]),
   );
-  fireEvent.click(screen.getByRole("button", { name: "All exams" }));
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Exams" })).getByRole("button", {
+      name: "All →",
+    }),
+  );
   expect(await screen.findByRole("heading", { name: "Exams" })).toBeDefined();
 });
 

@@ -71,7 +71,7 @@ export function MonthGrid({
                 "flex size-6 items-center justify-center self-end rounded-full text-xs tabular-nums outline-none transition-colors hover:bg-foreground/8 focus-visible:ring-3 focus-visible:ring-ring/50",
                 !day.date.startsWith(month) && "text-muted-foreground",
                 day.isToday &&
-                  "bg-accent font-medium text-accent-foreground hover:bg-accent",
+                  "bg-signal font-medium text-white hover:bg-signal",
               )}
             >
               {Number(day.date.slice(8))}

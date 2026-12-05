@@ -62,7 +62,7 @@ async function openAssistant() {
   fireEvent.click(
     await screen.findByRole("button", { name: "Open the ATLAS assistant" }),
   );
-  return within(await screen.findByRole("dialog", { name: "ATLAS" }));
+  return within(await screen.findByRole("dialog", { name: "Atlas AI" }));
 }
 
 function ask(panel: ReturnType<typeof within>, text: string) {
@@ -72,10 +72,14 @@ function ask(panel: ReturnType<typeof within>, text: string) {
   fireEvent.click(panel.getByRole("button", { name: "Send" }));
 }
 
-const conversation = (panel: ReturnType<typeof within>) =>
-  within(panel.getByRole("list", { name: "Messages" }))
-    .queryAllByRole("listitem")
-    .map((message) => message.textContent);
+function conversation(panel: ReturnType<typeof within>) {
+  const list = panel.queryByRole("list", { name: "Messages" });
+  return list
+    ? within(list)
+        .queryAllByRole("listitem")
+        .map((message) => message.textContent)
+    : [];
+}
 
 test("with no key saved, the panel says so, takes no message and leads to Settings", async () => {
   renderApp(createFakeData());
@@ -115,7 +119,7 @@ test("the panel closes", async () => {
   fireEvent.click(panel.getByRole("button", { name: "Close" }));
 
   await expect
-    .poll(() => screen.queryByRole("dialog", { name: "ATLAS" }))
+    .poll(() => screen.queryByRole("dialog", { name: "Atlas AI" }))
     .toBeNull();
 });
 
@@ -145,7 +149,7 @@ test("a question is sent to the engine and its answer appears as it arrives", as
     "ATLAS: On Friday.",
   ]);
   expect(panel.getByRole("status").textContent).toBe(
-    "Ask about your tasks, schedule and documents.",
+    "Your personal assistant, with your data.",
   );
 });
 
@@ -198,7 +202,7 @@ test("the conversation is still there after closing and reopening", async () => 
 
   fireEvent.click(panel.getByRole("button", { name: "Close" }));
   await expect
-    .poll(() => screen.queryByRole("dialog", { name: "ATLAS" }))
+    .poll(() => screen.queryByRole("dialog", { name: "Atlas AI" }))
     .toBeNull();
 
   expect(conversation(await openAssistant())).toEqual([
@@ -309,13 +313,9 @@ test("a suggested question is asked with one click", async () => {
   renderApp(createFakeData(), engine);
   const panel = await openAssistant();
 
-  fireEvent.click(
-    await panel.findByRole("button", { name: "When is my next exam?" }),
-  );
+  fireEvent.click(await panel.findByRole("button", { name: "Plan my week" }));
 
-  expect(asked[0]?.map((message) => message.text)).toEqual([
-    "When is my next exam?",
-  ]);
+  expect(asked[0]?.map((message) => message.text)).toEqual(["Plan my week"]);
   expect(panel.queryByRole("list", { name: "Suggestions" })).toBeNull();
   say("On Tuesday.");
   await finish();
@@ -333,7 +333,7 @@ test("says what it is doing while it works", async () => {
   say("Nothing.");
   await finish();
   expect(panel.getByRole("status").textContent).toBe(
-    "Ask about your tasks, schedule and documents.",
+    "Your personal assistant, with your data.",
   );
 });
 

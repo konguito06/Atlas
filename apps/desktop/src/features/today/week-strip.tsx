@@ -23,7 +23,7 @@ export function WeekStrip({ days }: { days: WeekDay[] }) {
               aria-current={day.isToday ? "date" : undefined}
               className={cn(
                 "flex flex-col items-center rounded-lg px-1 py-2",
-                day.isToday && "bg-accent",
+                day.isToday && "bg-surface",
               )}
             >
               <span
@@ -34,8 +34,15 @@ export function WeekStrip({ days }: { days: WeekDay[] }) {
               >
                 {weekdayName(day.weekday, "short")}
               </span>
-              <span className="text-sm tabular-nums">{dayOfMonth}</span>
-              <span className="mt-2 flex h-14 w-full items-end justify-center">
+              <span
+                className={cn(
+                  "mt-1 grid size-7 place-items-center rounded-md text-sm tabular-nums",
+                  day.isToday && "bg-signal font-medium text-white",
+                )}
+              >
+                {dayOfMonth}
+              </span>
+              <span className="mt-2 flex h-10 w-full items-end justify-center">
                 <span
                   className={cn(
                     "w-3 rounded-sm bg-primary/35",

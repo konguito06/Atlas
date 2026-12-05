@@ -1,26 +1,30 @@
-const SIZE = 116;
-const STROKE = 7;
+const SIZE = 104;
+const STROKE = 6;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** A ring that fills as today's timetable is worked through. */
+/** A ring that fills as a share of something is done. */
 export function DayRing({
   fraction,
   hasEntries,
+  label = "of this week's tasks",
 }: {
   /** 0 to 1. */
   fraction: number;
+  /** False when there is nothing to count; the ring then stays empty. */
   hasEntries: boolean;
+  /** What the share is of, read after the percentage. */
+  label?: string;
 }) {
   const percent = Math.round(fraction * 100);
-  const label = hasEntries
-    ? `${percent}% of today's timetable done`
-    : "Nothing on the timetable today";
+  const spoken = hasEntries
+    ? `${percent}% ${label} done`
+    : `Nothing to count ${label.replace(/^of /, "in ")}`;
 
   return (
     <div
       role="img"
-      aria-label={label}
+      aria-label={spoken}
       className="relative shrink-0"
       style={{ width: SIZE, height: SIZE }}
     >
@@ -57,12 +61,10 @@ export function DayRing({
         aria-hidden="true"
         className="absolute inset-0 flex flex-col items-center justify-center"
       >
-        <span className="text-3xl font-light tabular-nums">
-          {hasEntries ? `${percent}%` : "Free"}
+        <span className="font-heading text-2xl tabular-nums">
+          {hasEntries ? `${percent}%` : "—"}
         </span>
-        <span className="text-xs text-muted-foreground">
-          {hasEntries ? "of today done" : "day"}
-        </span>
+        <span className="text-[0.7rem] text-muted-foreground">done</span>
       </div>
     </div>
   );

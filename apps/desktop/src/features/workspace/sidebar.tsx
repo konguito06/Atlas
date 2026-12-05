@@ -8,6 +8,7 @@ import {
   PanelLeft,
   Search,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,8 @@ interface SidebarProps {
   onNavigate: (page: Page) => void;
   /** Opens search and commands. */
   onSearch: () => void;
+  /** Opens Atlas AI. */
+  onOpenAssistant: () => void;
   mode: SidebarMode;
   onModeChange: (mode: SidebarMode) => void;
   /** Tasks due today or overdue, shown against Tasks. */
@@ -70,6 +73,7 @@ export function Sidebar({
   page,
   onNavigate,
   onSearch,
+  onOpenAssistant,
   mode,
   onModeChange,
   dueCount,
@@ -107,6 +111,12 @@ export function Sidebar({
                 : "text-sidebar-foreground/70 hover:bg-foreground/6 hover:text-sidebar-foreground",
             )}
           >
+            {current && (
+              <span
+                aria-hidden="true"
+                className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-signal"
+              />
+            )}
             <Icon
               aria-hidden="true"
               strokeWidth={1.75}
@@ -149,14 +159,22 @@ export function Sidebar({
       >
         {/* The window's traffic lights sit over this strip; it also drags the window. */}
         <div data-tauri-drag-region className="h-12 shrink-0" />
-        <p
+        <div
           className={cn(
-            "px-5 pb-4 font-heading text-xl tracking-tight",
-            compact && "sr-only",
+            "flex items-center gap-2.5 pb-5",
+            compact ? "justify-center" : "px-4",
           )}
         >
-          {APP_NAME}
-        </p>
+          <AtlasMark />
+          <p
+            className={cn(
+              "text-[0.8rem] font-semibold tracking-[0.28em] uppercase",
+              compact && "sr-only",
+            )}
+          >
+            {APP_NAME}
+          </p>
+        </div>
 
         <div className="px-3 pb-2">
           <Tooltip
@@ -199,6 +217,43 @@ export function Sidebar({
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3"
         >
           <ul className="grid gap-0.5">{SECTIONS.map(item)}</ul>
+          <div className="mt-4 border-t border-sidebar-border pt-4">
+            <Tooltip
+              label={
+                compact && (
+                  <>
+                    Atlas AI
+                    <kbd className="font-sans opacity-60">⌘J</kbd>
+                  </>
+                )
+              }
+            >
+              <button
+                type="button"
+                aria-label="Atlas AI"
+                aria-keyshortcuts="Meta+J"
+                onClick={onOpenAssistant}
+                className={cn(
+                  "group flex h-9 w-full items-center gap-3 rounded-lg text-sm text-sidebar-foreground/70 outline-none transition-[background-color,color,scale] duration-150 select-none hover:bg-foreground/6 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:active:scale-100",
+                  compact ? "justify-center" : "px-2.5",
+                )}
+              >
+                <Sparkles
+                  aria-hidden="true"
+                  strokeWidth={1.75}
+                  className="size-[1.125rem] shrink-0 text-signal"
+                />
+                {!compact && (
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-left">
+                      Atlas AI
+                    </span>
+                    <kbd className="font-sans text-xs opacity-60">⌘J</kbd>
+                  </>
+                )}
+              </button>
+            </Tooltip>
+          </div>
           <ul className="mt-auto grid gap-0.5 pt-4">{APP.map(item)}</ul>
         </nav>
 
@@ -225,5 +280,40 @@ export function Sidebar({
         </div>
       </aside>
     </TooltipProvider>
+  );
+}
+
+/** The ATLAS mark: a summit, drawn in one line on a glacier tile. */
+export function AtlasMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-[0.6rem] bg-card shadow-card ring-1 ring-border",
+        className,
+      )}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="size-4.5"
+        fill="none"
+      >
+        <path
+          d="M3.5 17 L12 7.5 L20.5 17"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M9.5 13.5 L12 11 L14.5 13.5"
+          stroke="var(--signal)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
   );
 }

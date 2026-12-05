@@ -81,10 +81,10 @@ test("lists today's entries in order and says what is on now", async () => {
   );
 
   await waitFor(() =>
-    expect(rowsIn("Today's timetable")).toEqual([
-      "09:00–10:30Networks",
-      "11:00–12:30DatabasesNowLab B",
-      "18:00–19:00Weights",
+    expect(rowsIn("Today's schedule")).toEqual([
+      "09:00Networks",
+      "11:00DatabasesLab BNow",
+      "18:00Weights",
     ]),
   );
   expect(
@@ -115,7 +115,7 @@ test("a day with nothing on the timetable says so", async () => {
   expect(
     await screen.findByText("Nothing on your timetable today."),
   ).toBeDefined();
-  expect(rowsIn("Today's timetable")).toEqual([]);
+  expect(rowsIn("Today's schedule")).toEqual([]);
 });
 
 test("shows what is overdue, due today and due this week, and nothing later", async () => {
@@ -131,12 +131,12 @@ test("shows what is overdue, due today and due this week, and nothing later", as
   );
 
   await waitFor(() =>
-    expect(rowsIn("Due soon")).toEqual([
+    expect(rowsIn("Due today")).toEqual([
       "Library bookYesterday",
       "EssayToday at 23:59",
-      "Lab reportMon 16 Nov",
     ]),
   );
+  expect(rowsIn("Due this week")).toEqual(["Mon16Lab report"]);
 });
 
 test("a task can be ticked off from here", async () => {
@@ -144,15 +144,15 @@ test("a task can be ticked off from here", async () => {
 
   fireEvent.click(await screen.findByLabelText("Mark Essay as done"));
 
-  expect(
-    await screen.findByText("Nothing is due in the next week."),
-  ).toBeDefined();
+  expect(await screen.findByText("Nothing due today.")).toBeDefined();
 });
 
-test("with nothing due, the button leads to adding a task", async () => {
+test("the upcoming list leads to all tasks", async () => {
   renderApp(createFakeData());
 
-  fireEvent.click(await screen.findByRole("button", { name: "Add a task" }));
+  fireEvent.click(
+    (await findPanel("Upcoming")).getByRole("button", { name: "All →" }),
+  );
 
   expect(await screen.findByRole("heading", { name: "Tasks" })).toBeDefined();
 });
@@ -195,7 +195,7 @@ test("shows the time and a greeting for the time of day", async () => {
   expect(screen.getByText("Good morning")).toBeDefined();
 });
 
-test("sums up the day in figures and a progress ring", async () => {
+test("sums up the week in figures and a progress ring", async () => {
   renderApp(
     createFakeData({
       timetables: [semester],
@@ -208,7 +208,7 @@ test("sums up the day in figures and a progress ring", async () => {
       tasks: [
         deadline("Library book", "2026-11-12"),
         deadline("Essay", "2026-11-13"),
-        deadline("Quiz", "2026-11-13"),
+        deadline("Quiz", "2026-11-13", { status: "done" }),
         deadline("Lab report", "2026-11-16"),
       ],
     }),
@@ -216,20 +216,23 @@ test("sums up the day in figures and a progress ring", async () => {
 
   expect(
     await screen.findByRole("img", {
-      name: "50% of today's timetable done",
+      name: "33% of this week's tasks done",
     }),
   ).toBeDefined();
   const figures = panel("At a glance")
     .getAllByRole("definition")
     .map((figure) => figure.textContent);
-  expect(figures).toEqual(["34 h", "1", "2", "1"]);
+  // Done of due this week, overdue, class time this week, events.
+  expect(figures).toEqual(["1/3", "1", "4 h", "0"]);
 });
 
-test("a free day shows an empty ring", async () => {
+test("a week with nothing due shows an empty ring", async () => {
   renderApp(createFakeData({ timetables: [semester] }));
 
   expect(
-    await screen.findByRole("img", { name: "Nothing on the timetable today" }),
+    await screen.findByRole("img", {
+      name: "Nothing to count in this week's tasks",
+    }),
   ).toBeDefined();
 });
 
@@ -286,7 +289,7 @@ test("with no documents, says so and links to the documents page", async () => {
   renderApp(createFakeData());
 
   expect(await screen.findByText("No documents yet.")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "All documents" }));
+  fireEvent.click(panel("Documents").getByRole("button", { name: "All →" }));
   expect(
     await screen.findByText("No documents yet. Create one to start writing."),
   ).toBeDefined();
@@ -315,7 +318,11 @@ test("quick capture refuses a task without a title", async () => {
   renderApp(createFakeData());
   const capture = await findPanel("Quick capture");
 
-  fireEvent.click(await capture.findByRole("button", { name: "Add task" }));
+  fireEvent.submit(
+    (await capture.findByLabelText("New task")).closest(
+      "form",
+    ) as HTMLFormElement,
+  );
 
   expect(capture.getByRole("alert").textContent).toBe("Give the task a title.");
 });
@@ -338,11 +345,7 @@ test("a failed capture says so and keeps what was typed", async () => {
 test("New document creates one and opens it", async () => {
   renderApp(createFakeData());
 
-  fireEvent.click(
-    (await findPanel("Quick capture")).getByRole("button", {
-      name: "New document",
-    }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "New document" }));
 
   expect(await screen.findByLabelText("Document title")).toBeDefined();
 });

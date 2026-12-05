@@ -1,6 +1,8 @@
 # 0003: Theme tokens in two layers, and preferences kept on the device
 
-Status: accepted, 2026-11-15
+Status: accepted; the palette and the "no cards" rule were replaced by decision 0007 on 2026-12-05. The rest stands.
+
+Original status: accepted, 2026-11-15
 
 ## Context
 

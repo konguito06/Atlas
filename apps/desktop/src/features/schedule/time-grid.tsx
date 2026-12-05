@@ -64,7 +64,7 @@ export function TimeGrid({
               <span
                 className={cn(
                   "flex size-7 items-center justify-center rounded-full text-sm tabular-nums",
-                  day.isToday && "bg-accent font-medium text-accent-foreground",
+                  day.isToday && "bg-signal font-medium text-white",
                 )}
               >
                 {Number(day.date.slice(8))}

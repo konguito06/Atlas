@@ -52,7 +52,7 @@ The **sidebar** lists the four sections, always in this order, then Settings:
 | Schedule      | ⌘4       | The calendar and the weekly timetable         |
 | Settings      | ⌘,       | Appearance, sidebar mode, the assistant's key |
 
-Tasks & Exams shows a badge with how many tasks are due today or overdue, and marks it when something is overdue. At the top of the sidebar, **Search** opens the command palette (⌘K).
+Tasks & Exams shows a badge with how many tasks are due today or overdue, and marks it when something is overdue. At the top of the sidebar, **Search** opens the command palette (⌘K); below the sections, **Atlas AI** (⌘J) opens the assistant. The selected section is glacier blue with a small red marker.
 
 The sidebar has two modes, set in Settings: **expanded** (icons with names) and **compact** (a rail of icons whose names appear as tooltips).
 
@@ -62,17 +62,12 @@ Links throughout the app (from Home, search, a document's links, a dialog) take 
 
 Home says what is happening, and every part of it leads to its section.
 
-- **Greeting, date and time.**
-- **The sphere:** the way into the assistant. It moves differently while idle, thinking and answering.
-- **Quick capture:** add a task by typing its title, or start a new document.
-- **On today:** what is next in today's timetable, and today's classes on a day line with a marker for now. Without a timetable it offers to set one up.
-- **Due soon:** tasks that are overdue, due today or due in the coming days.
-- **At a glance:** a ring that fills as today's timetable is worked through, and figures: classes on today, overdue tasks, tasks due today and due this week.
-- **Exams:** the next exams, with how many days are left.
-- **Events:** the next events.
-- **This week:** a strip of the seven days.
-- **Projects:** each project with how far along its tasks are.
-- **Documents:** the most recently edited documents.
+- **Header:** the greeting, the date and a clock in serif, **New task** (jumps to the quick-add field) and **New document**, and the assistant's sphere, which opens Atlas AI.
+- **Left, what to do:** **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done), **Upcoming** (what else is due this week, on small calendar tiles), **Documents** (the most recently edited).
+- **Centre, how the week is going:** **This week** (seven days with scheduled time and what is due; today in red), **At a glance** (a ring of this week's tasks done, with tasks done, overdue, class time and events this week), **Projects** (how far along each one's tasks are).
+- **Right, what is coming:** **Exams** (with a countdown, red within three days), **Schedule** (today's classes and events in one line of time, with what is on now and what is next), **Events** (the next ones; a repeating event appears once, at its next date).
+
+Each part is a card with an icon, a title and an **All →** link to its section.
 
 ### Documents
 
@@ -195,7 +190,9 @@ The weekly routine the calendar repeats. A timetable has a name, the weekdays it
 
 The assistant answers with OpenAI, using **your own API key**, which you add in Settings. Until then its panel says "Not connected yet" and takes no messages.
 
-Open it from the sphere on Home. It can **look up** your schedule, tasks, exams, projects, timetables and documents (and read them), and search everything. It can **change** anything, but only after you allow that exact change.
+Open it from the sphere on Home, **Atlas AI** in the sidebar, or ⌘J. **Atlas AI** fills the window: the sphere grows out of where it was, comes apart into particles orbiting its core, and shows a central field with the voice button and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Once you are talking, the sphere moves to the top and the conversation fills the window; closing puts the sphere back together. The sphere, made of particles, moves differently while idle, listening, thinking and answering, and holds still when macOS reduces motion. The conversation lasts while Atlas AI is closed. Esc closes it.
+
+It can **look up** your schedule, tasks, exams, projects, timetables and documents (and read them), and search everything. It can **change** anything, but only after you allow that exact change.
 
 | Area               | What it can do                                                                                                                                                                                                                                      |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -222,7 +219,7 @@ Voice input is not available yet; its button is in place and switched off.
 
 ### Settings
 
-- **Appearance:** System, Light or Dark.
+- **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Navy": deep navy), both with red kept for emphasis.
 - **Sidebar:** expanded or compact.
 - **Assistant:** save or remove your OpenAI API key, with what is sent to OpenAI explained. The key can never be shown again once saved.
 
@@ -235,6 +232,8 @@ Appearance and sidebar mode belong to this Mac, not to your data.
 | ⌘1 ⌘2 ⌘3 ⌘4     | Home, Documents, Tasks & Exams, Schedule   |
 | ⌘,              | Settings                                   |
 | ⌘K              | Search and commands                        |
+| ⌘J              | Atlas AI                                   |
+| Esc             | Close Atlas AI, a dialog or the palette    |
 | ↑ ↓, Enter, Esc | Move, run and close in the command palette |
 | Enter           | Finish a document's title                  |
 | ⌘B ⌘I ⌘U        | Bold, italic, underline in the editor      |
@@ -292,6 +291,10 @@ Run from the repository root (pnpm workspaces with Turborepo).
 
 ```sh
 pnpm dev:desktop   # the desktop app, with hot reload
+pnpm --filter @atlas/desktop dev
+                   # then http://localhost:1420/preview.html: the design preview,
+                   # the real interface on sample data in a browser
+                   # (?theme=light or dark, &assistant=1 for the connected look)
 pnpm dev:mobile    # Metro for the mobile app; press i for the iOS simulator
 pnpm lint          # Biome
 pnpm format        # Biome, fixing what it can
@@ -357,7 +360,7 @@ docs/
 - **Documents** are a versioned, restricted ProseMirror JSON format (decision 0001), validated on the way in and out; never stored as HTML. Imported files are kept beside the database and reached through a `FileAccess` interface; the web view never handles paths on the Mac (decision 0006).
 - **The calendar is computed**, not stored: `scheduleDays()` builds each date from timetables, events, exams and tasks. Deadlines are computed too.
 - **The assistant** (decisions 0004 and 0005): `assistant-engine.ts` is the tool loop and does not know which provider answers (`ChatModel`); `openai.ts` speaks OpenAI's format; tools live in `assistant-tools*.ts`, each with a Zod input schema, a run over `AtlasData`, and for changes a plain-words summary and an undo.
-- **Theme** (decision 0003): the official palette (navy, gold, aqua, teal, sand) in `index.css`, with roles built on it; components use only roles. Light and dark are a `data-theme` attribute on `<html>`, chosen before the first paint.
+- **Design** (decisions 0003 and 0007): a 60/30/10 palette of Polar White, Glacier Blue and Racing Red in `index.css`, with roles built on it; components use only roles. Light ("Polar") and dark ("Navy") are a `data-theme` attribute on `<html>`, chosen before the first paint. The assistant's sphere is particles on a canvas.
 
 ### Tests
 
@@ -386,5 +389,6 @@ docs/
 | [0004](docs/decisions/0004-assistant-with-the-users-own-key.md)                       | The assistant on your own OpenAI key, kept in the keychain                   |
 | [0005](docs/decisions/0005-daily-plan-and-an-assistant-that-can-change-everything.md) | A daily plan built from the calendar, and an assistant that changes anything |
 | [0006](docs/decisions/0006-imported-files-links-and-auto-delete.md)                   | Imported files, links, auto-delete and the trash                             |
+| [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas AI mode and the new Home        |
 
 The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: repeating tasks and events, reminders, a daily plan in Schedule, and the assistant planning your day.

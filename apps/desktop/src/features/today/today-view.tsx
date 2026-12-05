@@ -1,19 +1,20 @@
 import {
-  type AssistantEngine,
+  type AssistantStatus,
   type AtlasData,
   DISPLAY_LOCALE,
-  dayProgress,
-  daySpan,
+  daysBetween,
   describeCountdown,
   describeDueDate,
   describeMinutes,
   describeNextUp,
   EMPTY_TASK_DRAFT,
-  formatLocalDate,
+  eventOccursOn,
   greeting,
   minutesOfDay,
   minutesToTime,
+  occurrenceOn,
   projectProgress,
+  scheduleDays,
   splitExams,
   TASK_TITLE_MAX_LENGTH,
   type Task,
@@ -32,18 +33,28 @@ import {
   useTimetables,
   useUpdateTask,
   validateTask,
+  weekDates,
   weekOverview,
 } from "@atlas/core";
-import { type FormEvent, useState } from "react";
+import {
+  CalendarClock,
+  CalendarDays,
+  ChartNoAxesColumn,
+  CircleCheck,
+  FileText,
+  GraduationCap,
+  Layers,
+  type LucideIcon,
+  Plus,
+  Sparkles,
+} from "lucide-react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { AssistantPanel } from "@/features/assistant/assistant-panel";
 import { AtlasSphere } from "@/features/assistant/atlas-sphere";
 import { TaskRow } from "@/features/tasks/task-row";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { DayLine } from "./day-line";
 import { DayRing } from "./day-ring";
 import { WeekStrip } from "./week-strip";
 
@@ -54,12 +65,17 @@ const dateFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
   day: "numeric",
   month: "long",
 });
+const shortWeekday = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+  weekday: "short",
+});
 
 interface TodayViewProps {
   data: AtlasData;
-  /** What answers in the assistant, once there is one. */
-  assistant?: AssistantEngine;
   workspaceId: string;
+  /** What the assistant is doing, which its sphere shows. */
+  assistantStatus?: AssistantStatus;
+  /** Opens Atlas AI, growing from where the sphere is. */
+  onOpenAssistant: (from: DOMRect) => void;
   /** Jumps to the page where the full list lives. */
   onOpen: (page: "tasks" | "schedule" | "documents") => void;
   onOpenDocument: (documentId: string) => void;
@@ -67,20 +83,21 @@ interface TodayViewProps {
   onOpenExams: () => void;
   /** Jumps to the weekly timetable inside Schedule. */
   onOpenTimetable: () => void;
-  /** Where the assistant is connected. */
-  onOpenSettings: () => void;
 }
 
-/** Home: what is happening today and this week, with the assistant's sphere. */
+/**
+ * Home: what is happening today and this week, with the assistant's sphere.
+ * Three columns: what to do, how the week is going, and what is coming.
+ */
 export function TodayView({
   data,
-  assistant,
   workspaceId,
+  assistantStatus = "idle",
+  onOpenAssistant,
   onOpen,
   onOpenDocument,
   onOpenExams,
   onOpenTimetable,
-  onOpenSettings,
 }: TodayViewProps) {
   const now = useNow(5_000);
   const today = toLocalDate(now);
@@ -94,33 +111,50 @@ export function TodayView({
   const events = useEvents(data, workspaceId);
   const createTask = useCreateTask(data, workspaceId);
   const createDocument = useCreateDocument(data, workspaceId);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const taskField = useRef<HTMLInputElement>(null);
   const [newTitle, setNewTitle] = useState("");
   // What quick capture last did or refused, said back to the user.
   const [captured, setCaptured] = useState<string>();
   const [captureError, setCaptureError] = useState<string>();
 
+  const allTasks = tasks.data ?? [];
   const entries = todaysEntries(timetables.data ?? [], allEntries.entries, now);
-  const span = daySpan(entries);
-  const progress = dayProgress(entries, now);
-  const soon = tasksDueSoon(tasks.data ?? [], today);
+  const soon = tasksDueSoon(allTasks, today);
+  const todayTasks = [...soon.overdue, ...soon.today];
+  const doneToday = allTasks.filter(
+    (task) =>
+      task.parentId === null &&
+      task.status === "done" &&
+      task.dueDate === today,
+  ).length;
   const week = weekOverview(
     timetables.data ?? [],
     allEntries.entries,
-    tasks.data ?? [],
+    allTasks,
     now,
   );
-  const nothingDue =
-    soon.overdue.length + soon.today.length + soon.thisWeek.length === 0;
+  const stats = weekStats(
+    weekDates(today),
+    {
+      timetables: timetables.data ?? [],
+      entries: allEntries.entries,
+      events: events.data ?? [],
+      exams: exams.data ?? [],
+      tasks: allTasks,
+    },
+    today,
+  );
   const hasNoTimetable = timetables.isSuccess && timetables.data.length === 0;
-  const severalTimetables = (timetables.data?.length ?? 0) > 1;
-  const nextExams = splitExams(exams.data ?? [], today).upcoming.slice(0, 3);
-  const nextEvents = upcomingEvents(events.data ?? [], today).slice(0, 3);
+  const upcomingExams = splitExams(exams.data ?? [], today).upcoming;
+  const nextEvents = upcomingEvents(events.data ?? [], today).slice(0, 4);
+  const eventsToday = (events.data ?? [])
+    .filter((event) => eventOccursOn(event, today))
+    .map((event) => occurrenceOn(event, today));
   const recentDocuments = documents.data?.slice(0, 4) ?? [];
-  const activeProjects = projectProgress(
-    projects.data ?? [],
-    tasks.data ?? [],
-  ).slice(0, 4);
+  const activeProjects = projectProgress(projects.data ?? [], allTasks).slice(
+    0,
+    4,
+  );
   const error =
     timetables.error ??
     allEntries.error ??
@@ -132,6 +166,37 @@ export function TodayView({
     update.error ??
     createTask.error ??
     createDocument.error;
+
+  // Today's classes and timed events in one line of time.
+  const schedule = [
+    ...entries.map(({ entry, status }) => ({
+      id: entry.id,
+      title: entry.title,
+      start: entry.startMinute,
+      end: entry.endMinute,
+      place: entry.location,
+      colour: entry.color,
+      now: status === "now",
+      past: status === "past",
+    })),
+    ...eventsToday.map((event) => {
+      const minute = minutesOfDay(now);
+      return {
+        id: event.id,
+        title: event.title,
+        start: event.startMinute,
+        end: event.endMinute,
+        place: event.location,
+        colour: event.color,
+        now:
+          event.startMinute !== null &&
+          event.endMinute !== null &&
+          minute >= event.startMinute &&
+          minute < event.endMinute,
+        past: event.endMinute !== null && minute >= event.endMinute,
+      };
+    }),
+  ].sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
 
   function handleCapture(event: FormEvent) {
     event.preventDefault();
@@ -171,85 +236,60 @@ export function TodayView({
   }
 
   return (
-    <section className="mx-auto w-full max-w-5xl px-12 pt-14 pb-16">
-      <header className="flex items-start justify-between gap-8">
+    <section className="mx-auto w-full max-w-6xl px-10 pt-12 pb-14">
+      <header className="flex items-center justify-between gap-8">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{greeting(now)}</p>
-          <h1 className="mt-1.5 font-heading text-[2.75rem] leading-[1.05] tracking-tight">
-            {weekdayFormat.format(now)},{" "}
-            <span className="text-muted-foreground">
-              {dateFormat.format(now)}
-            </span>
+          <h1 className="mt-1 font-heading text-[2.6rem] leading-[1.05] tracking-tight">
+            {weekdayFormat.format(now)}, {dateFormat.format(now)}
           </h1>
-          <p className="mt-3 text-2xl font-light tracking-tight text-muted-foreground tabular-nums">
+          <p className="mt-2 font-heading text-xl text-muted-foreground tabular-nums">
             <span className="sr-only">The time is </span>
             {minutesToTime(minutesOfDay(now))}
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Open the ATLAS assistant"
-          aria-haspopup="dialog"
-          onClick={() => setAssistantOpen(true)}
-          className="mt-1 mr-3 shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-8 focus-visible:ring-offset-background"
-        >
-          <AtlasSphere size={96} />
-        </button>
-      </header>
-      <AssistantPanel
-        open={assistantOpen}
-        onOpenChange={setAssistantOpen}
-        engine={assistant}
-        onOpenSettings={onOpenSettings}
-      />
-
-      <section aria-label="Quick capture" className="mt-10">
-        <div className="flex flex-wrap gap-2">
-          <form
-            onSubmit={handleCapture}
-            noValidate
-            className="flex min-w-64 flex-1 gap-2"
-          >
-            <Input
-              aria-label="New task"
-              value={newTitle}
-              maxLength={TASK_TITLE_MAX_LENGTH}
-              placeholder="Add a task"
-              onChange={(event) => setNewTitle(event.target.value)}
-            />
+        <div className="flex shrink-0 items-center gap-5">
+          <div className="hidden gap-2 md:flex">
             <Button
-              type="submit"
               variant="outline"
-              disabled={createTask.isPending}
+              size="sm"
+              onClick={() => taskField.current?.focus()}
             >
-              Add task
+              <Plus data-icon="inline-start" />
+              New task
             </Button>
-          </form>
-          <Button
-            variant="outline"
-            disabled={createDocument.isPending}
-            onClick={() =>
-              createDocument.mutate(crypto.randomUUID(), {
-                onSuccess: (created) => onOpenDocument(created.id),
-              })
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={createDocument.isPending}
+              onClick={() =>
+                createDocument.mutate(crypto.randomUUID(), {
+                  onSuccess: (created) => onOpenDocument(created.id),
+                })
+              }
+            >
+              <FileText data-icon="inline-start" />
+              New document
+            </Button>
+          </div>
+          <button
+            type="button"
+            aria-label="Open the ATLAS assistant"
+            onClick={(event) =>
+              onOpenAssistant(event.currentTarget.getBoundingClientRect())
             }
+            className="group relative rounded-full outline-none transition-transform duration-300 ease-atlas hover:scale-[1.04] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:transition-none"
           >
-            New document
-          </Button>
+            <AtlasSphere status={assistantStatus} size={104} />
+            <span
+              aria-hidden="true"
+              className="absolute right-1 bottom-1 grid size-6 place-items-center rounded-full bg-card text-signal opacity-0 shadow-card ring-1 ring-border transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              <Sparkles className="size-3.5" strokeWidth={2} />
+            </span>
+          </button>
         </div>
-        {captureError ? (
-          <p role="alert" className="mt-2 text-sm text-destructive">
-            {captureError}
-          </p>
-        ) : (
-          <p
-            role="status"
-            className="mt-2 min-h-5 text-sm text-muted-foreground"
-          >
-            {captured}
-          </p>
-        )}
-      </section>
+      </header>
 
       {error && (
         <p role="alert" className="mt-6 text-sm text-destructive">
@@ -257,206 +297,172 @@ export function TodayView({
         </p>
       )}
 
-      <div className="mt-8 grid gap-x-14 gap-y-12 lg:grid-cols-12">
-        <div className="grid content-start gap-12 lg:col-span-7">
-          <Block
-            title="On today"
-            action={
-              !hasNoTimetable && (
-                <BlockLink onClick={() => onOpen("schedule")}>
-                  Open schedule
-                </BlockLink>
-              )
+      <div className="mt-9 grid items-start gap-5 lg:grid-cols-3">
+        {/* What to do. */}
+        <div className="grid min-w-0 gap-5">
+          <Card
+            title="Today"
+            icon={CircleCheck}
+            aside={
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {doneToday}/{doneToday + soon.today.length}
+              </span>
             }
           >
-            {hasNoTimetable ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="text-sm text-muted-foreground">
-                  You have no timetable yet.
-                </p>
-                <Button variant="outline" onClick={onOpenTimetable}>
-                  Set up a timetable
-                </Button>
-              </div>
-            ) : (
-              <p className="text-base">{describeNextUp(entries, now)}</p>
-            )}
-
-            {span && (
-              <div className="mt-5">
-                <DayLine
-                  entries={entries}
-                  startHour={span.startHour}
-                  endHour={span.endHour}
-                  now={now}
+            <section aria-label="Quick capture">
+              <form
+                onSubmit={handleCapture}
+                noValidate
+                className="flex items-center gap-2 rounded-lg bg-surface px-2.5"
+              >
+                <Plus
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
                 />
-              </div>
-            )}
-
-            {entries.length > 0 && (
-              <ul
-                aria-label="Today's timetable"
-                className="mt-4 divide-y divide-border"
-              >
-                {entries.map(({ entry, timetableName, status }) => (
-                  <li
-                    key={entry.id}
-                    className={cn(
-                      "flex items-baseline gap-4 py-2.5 text-sm",
-                      status === "past" && "text-muted-foreground",
-                    )}
+                <input
+                  ref={taskField}
+                  aria-label="New task"
+                  value={newTitle}
+                  maxLength={TASK_TITLE_MAX_LENGTH}
+                  placeholder="Add a task"
+                  onChange={(event) => setNewTitle(event.target.value)}
+                  className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                />
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  size="xs"
+                  disabled={createTask.isPending || !newTitle.trim()}
+                >
+                  Add task
+                </Button>
+              </form>
+              {captureError ? (
+                <p role="alert" className="mt-1.5 text-xs text-destructive">
+                  {captureError}
+                </p>
+              ) : (
+                captured && (
+                  <p
+                    role="status"
+                    className="mt-1.5 text-xs text-muted-foreground"
                   >
-                    <span className="w-24 shrink-0 tabular-nums">
-                      {minutesToTime(entry.startMinute)}–
-                      {minutesToTime(entry.endMinute)}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {entry.title}
-                    </span>
-                    {status === "now" && (
-                      <span className="flex shrink-0 items-center gap-1.5 font-medium">
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 rounded-full bg-signal"
-                        />
-                        Now
-                      </span>
-                    )}
-                    <span className="shrink-0 text-muted-foreground">
-                      {[entry.location, severalTimetables && timetableName]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Block>
-
-          <Block
-            title="Due soon"
-            action={
-              <BlockLink onClick={() => onOpen("tasks")}>
-                {tasks.data?.length ? "All tasks" : "Add a task"}
-              </BlockLink>
-            }
-          >
-            {tasks.isSuccess && nothingDue ? (
-              <p className="text-sm text-muted-foreground">
-                Nothing is due in the next week.
-              </p>
+                    {captured}
+                  </p>
+                )
+              )}
+            </section>
+            {tasks.isSuccess && todayTasks.length === 0 ? (
+              <Empty>Nothing due today.</Empty>
             ) : (
-              <ul
-                aria-label="Due soon"
-                className="-mt-2 divide-y divide-border"
-              >
+              <ul aria-label="Due today" className="mt-1">
                 {soon.overdue.map((task) => row(task, true))}
                 {soon.today.map((task) => row(task))}
-                {soon.thisWeek.map((task) => row(task))}
               </ul>
             )}
-          </Block>
-        </div>
+          </Card>
 
-        <div className="grid content-start gap-12 lg:col-span-5">
-          <Block title="At a glance">
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
-              <DayRing
-                fraction={progress.fraction}
-                hasEntries={entries.length > 0}
-              />
-              <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4">
-                <Figure
-                  label="On today"
-                  value={entries.length}
-                  note={
-                    progress.totalMinutes > 0
-                      ? describeMinutes(progress.totalMinutes)
-                      : undefined
-                  }
-                />
-                <Figure
-                  label="Overdue"
-                  value={soon.overdue.length}
-                  alarming={soon.overdue.length > 0}
-                />
-                <Figure label="Due today" value={soon.today.length} />
-                <Figure label="Due this week" value={soon.thisWeek.length} />
-              </dl>
-            </div>
-          </Block>
-
-          <Block
-            title="Exams"
-            action={<BlockLink onClick={onOpenExams}>All exams</BlockLink>}
+          <Card
+            title="Upcoming"
+            icon={CalendarClock}
+            action={<CardLink onClick={() => onOpen("tasks")}>All</CardLink>}
           >
-            {exams.isSuccess && nextExams.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No exams coming up.
-              </p>
+            {tasks.isSuccess && soon.thisWeek.length === 0 ? (
+              <Empty>Nothing else due this week.</Empty>
             ) : (
-              <ul aria-label="Upcoming exams" className="grid gap-2.5">
-                {nextExams.map((exam) => (
-                  <li
-                    key={exam.id}
-                    className="flex items-baseline gap-3 text-sm"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {exam.subject}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {formatLocalDate(exam.date, today)}
-                    </span>
-                    <span className="w-20 shrink-0 text-right tabular-nums">
-                      {describeCountdown(exam.date, today)}
-                    </span>
-                  </li>
+              <ul aria-label="Due this week" className="grid gap-2.5">
+                {soon.thisWeek.map((task) => (
+                  <DatedRow
+                    key={task.id}
+                    date={task.dueDate ?? today}
+                    title={task.title}
+                    detail={task.dueTime ?? undefined}
+                  />
                 ))}
               </ul>
             )}
-          </Block>
+          </Card>
 
-          {nextEvents.length > 0 && (
-            <Block
-              title="Events"
-              action={
-                <BlockLink onClick={() => onOpen("schedule")}>
-                  Open schedule
-                </BlockLink>
-              }
-            >
-              <ul aria-label="Upcoming events" className="grid gap-2.5">
-                {nextEvents.map((event) => (
-                  <li
-                    key={event.id}
-                    className="flex items-baseline gap-3 text-sm"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {event.title}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {describeDueDate(event.date, today)}
-                      {event.startMinute !== null &&
-                        ` at ${minutesToTime(event.startMinute)}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Block>
-          )}
-
-          <Block title="This week">
-            <WeekStrip days={week} />
-          </Block>
-
-          <Block
-            title="Projects"
+          <Card
+            title="Documents"
+            icon={FileText}
             action={
-              <BlockLink onClick={() => onOpen("tasks")}>Open tasks</BlockLink>
+              <CardLink onClick={() => onOpen("documents")}>All</CardLink>
             }
           >
+            {documents.isSuccess && recentDocuments.length === 0 ? (
+              <Empty>No documents yet.</Empty>
+            ) : (
+              <ul aria-label="Recent documents" className="-mx-2 grid">
+                {recentDocuments.map((document) => (
+                  <li key={document.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocument(document.id)}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50",
+                        !document.title && "text-muted-foreground",
+                      )}
+                    >
+                      <FileText
+                        aria-hidden="true"
+                        strokeWidth={1.75}
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {document.title || "Untitled"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        {/* How the week is going. */}
+        <div className="grid min-w-0 gap-5">
+          <Card title="This week" icon={CalendarDays}>
+            <WeekStrip days={week} />
+          </Card>
+
+          <Card title="At a glance" icon={ChartNoAxesColumn}>
+            <div className="flex items-center gap-6">
+              <DayRing
+                fraction={stats.fraction}
+                hasEntries={stats.dueThisWeek > 0}
+                label="of this week's tasks"
+              />
+              <dl className="grid flex-1 gap-2.5 text-sm">
+                <Stat
+                  label="Tasks done"
+                  value={`${stats.done}/${stats.dueThisWeek}`}
+                />
+                <Stat
+                  label="Overdue"
+                  value={String(soon.overdue.length)}
+                  alarming={soon.overdue.length > 0}
+                />
+                <Stat
+                  label="Classes"
+                  value={
+                    stats.classMinutes > 0
+                      ? describeMinutes(stats.classMinutes)
+                      : "0"
+                  }
+                />
+                <Stat label="Events" value={String(stats.events)} />
+              </dl>
+            </div>
+          </Card>
+
+          <Card
+            title="Projects"
+            icon={Layers}
+            action={<CardLink onClick={() => onOpen("tasks")}>All</CardLink>}
+          >
             {projects.isSuccess && activeProjects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No projects yet.</p>
+              <Empty>No projects yet.</Empty>
             ) : (
               <ul aria-label="Projects" className="grid gap-3.5">
                 {activeProjects.map(({ project, done, total }) => (
@@ -469,10 +475,10 @@ export function TodayView({
                           ENTRY_COLORS[project.color].swatch,
                         )}
                       />
-                      <span className="min-w-0 flex-1 truncate font-medium">
+                      <span className="min-w-0 flex-1 truncate">
                         {project.name}
                       </span>
-                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                         {total === 0 ? "No tasks" : `${done} of ${total} done`}
                       </span>
                     </div>
@@ -491,113 +497,293 @@ export function TodayView({
                 ))}
               </ul>
             )}
-          </Block>
+          </Card>
+        </div>
 
-          <Block
-            title="Documents"
+        {/* What is coming. */}
+        <div className="grid min-w-0 gap-5">
+          <Card
+            title="Exams"
+            icon={GraduationCap}
+            action={<CardLink onClick={onOpenExams}>All</CardLink>}
+          >
+            {exams.isSuccess && upcomingExams.length === 0 ? (
+              <Empty>No exams coming up.</Empty>
+            ) : (
+              <ul aria-label="Upcoming exams" className="grid gap-2.5">
+                {upcomingExams.slice(0, 3).map((exam) => {
+                  const days = daysBetween(today, exam.date);
+                  return (
+                    <DatedRow
+                      key={exam.id}
+                      date={exam.date}
+                      title={exam.subject}
+                      detail={exam.time ?? undefined}
+                      aside={
+                        <span
+                          className={cn(
+                            "shrink-0 text-xs tabular-nums",
+                            days <= 3
+                              ? "font-medium text-signal"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {describeCountdown(exam.date, today)}
+                        </span>
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          <Card
+            title="Schedule"
+            icon={CalendarDays}
             action={
-              <BlockLink onClick={() => onOpen("documents")}>
-                All documents
-              </BlockLink>
+              <CardLink onClick={() => onOpen("schedule")}>Today</CardLink>
             }
           >
-            {documents.isSuccess && recentDocuments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No documents yet.</p>
+            {hasNoTimetable && schedule.length === 0 ? (
+              <div className="grid justify-items-start gap-3">
+                <Empty>You have no timetable yet.</Empty>
+                <Button variant="outline" size="sm" onClick={onOpenTimetable}>
+                  Set up a timetable
+                </Button>
+              </div>
             ) : (
-              <ul aria-label="Recent documents" className="-mx-2 -mt-1.5 grid">
-                {recentDocuments.map((document) => (
-                  <li key={document.id}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenDocument(document.id)}
-                      className={cn(
-                        "w-full truncate rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-foreground/6 focus-visible:ring-3 focus-visible:ring-ring/50",
-                        !document.title && "text-muted-foreground",
-                      )}
-                    >
-                      {document.title || "Untitled"}
-                    </button>
-                  </li>
+              <>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  {describeNextUp(entries, now)}
+                </p>
+                {schedule.length > 0 && (
+                  <ul aria-label="Today's schedule" className="grid gap-2">
+                    {schedule.map((item) => (
+                      <li
+                        key={item.id}
+                        className={cn(
+                          "flex items-center gap-3 text-sm",
+                          item.past && "text-muted-foreground",
+                        )}
+                      >
+                        <span className="w-11 shrink-0 text-xs text-muted-foreground tabular-nums">
+                          {item.start === null
+                            ? "All day"
+                            : minutesToTime(item.start)}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "h-7 w-[3px] shrink-0 rounded-full",
+                            item.now
+                              ? "bg-signal"
+                              : ENTRY_COLORS[item.colour].swatch,
+                          )}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{item.title}</span>
+                          {item.place && (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {item.place}
+                            </span>
+                          )}
+                        </span>
+                        {item.now && (
+                          <span className="shrink-0 text-xs font-medium text-signal">
+                            Now
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </Card>
+
+          <Card
+            title="Events"
+            icon={CalendarClock}
+            action={<CardLink onClick={() => onOpen("schedule")}>All</CardLink>}
+          >
+            {events.isSuccess && nextEvents.length === 0 ? (
+              <Empty>No events coming up.</Empty>
+            ) : (
+              <ul aria-label="Upcoming events" className="grid gap-2.5">
+                {nextEvents.map((event) => (
+                  <DatedRow
+                    key={`${event.id}-${event.date}`}
+                    date={event.date}
+                    title={event.title}
+                    detail={
+                      event.startMinute === null
+                        ? describeDueDate(event.date, today)
+                        : `${describeDueDate(event.date, today)} at ${minutesToTime(event.startMinute)}`
+                    }
+                  />
                 ))}
               </ul>
             )}
-          </Block>
+          </Card>
         </div>
       </div>
     </section>
   );
 }
 
-/**
- * One part of the overview. Parts are set apart by a heading on a hairline
- * and by space, not by boxes.
- */
-function Block({
+/** How this week is going, from what is scheduled and due in it. */
+function weekStats(
+  dates: string[],
+  sources: Parameters<typeof scheduleDays>[1],
+  today: string,
+) {
+  const first = dates[0] ?? today;
+  const last = dates[6] ?? today;
+  const due = sources.tasks.filter(
+    (task) =>
+      task.parentId === null &&
+      task.dueDate !== null &&
+      task.dueDate >= first &&
+      task.dueDate <= last,
+  );
+  const done = due.filter((task) => task.status === "done").length;
+  const days = scheduleDays(dates, sources, today);
+  const classMinutes = days
+    .flatMap((day) => day.timed)
+    .filter((item) => item.kind === "entry")
+    .reduce((sum, item) => sum + (item.endMinute - item.startMinute), 0);
+  const events = days.reduce(
+    (sum, day) =>
+      sum +
+      day.timed.filter((item) => item.kind === "event").length +
+      day.allDay.filter((item) => item.kind === "event").length,
+    0,
+  );
+  return {
+    dueThisWeek: due.length,
+    done,
+    fraction: due.length === 0 ? 0 : done / due.length,
+    classMinutes,
+    events,
+  };
+}
+
+/** One part of Home: a card with a heading, an icon and a quiet link. */
+function Card({
   title,
+  icon: Icon,
   action,
+  aside,
   children,
 }: {
   title: string;
-  /** A quiet link to the page with the full picture. */
-  action?: React.ReactNode;
-  children: React.ReactNode;
+  icon: LucideIcon;
+  /** A link to the page with the full picture. */
+  action?: ReactNode;
+  /** A small figure beside the title. */
+  aside?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <section aria-label={title}>
-      <div className="mb-4 flex min-h-7 items-center justify-between gap-4 border-b border-border pb-2">
+    <section
+      aria-label={title}
+      className="rounded-xl border border-border bg-card p-5 shadow-card"
+    >
+      <div className="mb-3.5 flex min-h-6 items-center gap-2">
+        <Icon
+          aria-hidden="true"
+          strokeWidth={1.75}
+          className="size-4 shrink-0 text-muted-foreground"
+        />
         <h2 className="text-sm font-medium">{title}</h2>
-        {action}
+        <span className="ml-auto flex items-center gap-3">
+          {aside}
+          {action}
+        </span>
       </div>
       {children}
     </section>
   );
 }
 
-function BlockLink({
+function CardLink({
   onClick,
   children,
 }: {
   onClick: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <Button
-      variant="link"
-      size="sm"
-      className="h-auto px-0 font-normal"
+    <button
+      type="button"
       onClick={onClick}
+      className="rounded-sm text-xs text-link outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      {children}
-    </Button>
+      {children} →
+    </button>
   );
 }
 
-function Figure({
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-muted-foreground">{children}</p>;
+}
+
+/** A dated line: a small calendar tile, the title, and a detail. */
+function DatedRow({
+  date,
+  title,
+  detail,
+  aside,
+}: {
+  date: string;
+  title: string;
+  detail?: string;
+  aside?: ReactNode;
+}) {
+  const day = new Date(`${date}T12:00:00`);
+  return (
+    <li className="flex items-center gap-3 text-sm">
+      <span className="grid w-10 shrink-0 justify-items-center rounded-md bg-surface py-1 leading-none">
+        <span className="text-[0.65rem] text-muted-foreground uppercase">
+          {shortWeekday.format(day)}
+        </span>
+        <span className="mt-0.5 font-heading text-base tabular-nums">
+          {day.getDate()}
+        </span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{title}</span>
+        {detail && (
+          <span className="block truncate text-xs text-muted-foreground">
+            {detail}
+          </span>
+        )}
+      </span>
+      {aside}
+    </li>
+  );
+}
+
+function Stat({
   label,
   value,
-  note,
   alarming,
 }: {
   label: string;
-  value: number;
-  note?: string;
+  value: string;
   alarming?: boolean;
 }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "mt-0.5 text-2xl font-light tabular-nums",
-          alarming && "text-destructive",
+          "tabular-nums",
+          alarming ? "font-medium text-signal" : "text-foreground",
         )}
       >
         {value}
-        {note && (
-          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-            {note}
-          </span>
-        )}
       </dd>
     </div>
   );

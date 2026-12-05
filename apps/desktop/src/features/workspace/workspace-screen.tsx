@@ -5,6 +5,7 @@ import {
   groupTasks,
   toLocalDate,
   useAssistantAccess,
+  useAssistantConversation,
   useAutoTrash,
   useTasks,
   useTrashCleanup,
@@ -13,6 +14,7 @@ import {
 } from "@atlas/core";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AssistantPanel } from "@/features/assistant/assistant-panel";
 import { CommandPalette } from "@/features/command/command-palette";
 import { DocumentsView } from "@/features/documents/documents-view";
 import { ScheduleView } from "@/features/schedule/schedule-view";
@@ -93,6 +95,9 @@ function WorkspaceLayout({
     "expanded",
   );
   const connection = useAssistantAccess(assistant, data, workspace.id);
+  // Kept here, so the conversation lasts while Atlas AI is closed.
+  const conversation = useAssistantConversation(connection.engine);
+  const [atlasAi, setAtlasAi] = useState<{ from?: DOMRect }>();
   useTrashCleanup(data, workspace.id, files);
   useAutoTrash(data, workspace.id);
   const tasks = useTasks(data, workspace.id);
@@ -111,6 +116,11 @@ function WorkspaceLayout({
         setSearching((open) => !open);
         return;
       }
+      if (event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        setAtlasAi((open) => (open ? open : {}));
+        return;
+      }
       const target = pageForShortcut(event.key);
       if (target) {
         event.preventDefault();
@@ -127,6 +137,7 @@ function WorkspaceLayout({
         page={page}
         onNavigate={(target) => go({ page: target })}
         onSearch={() => setSearching(true)}
+        onOpenAssistant={() => setAtlasAi({})}
         mode={sidebar}
         onModeChange={setSidebar}
         dueCount={due.overdue.length + due.today.length}
@@ -145,8 +156,8 @@ function WorkspaceLayout({
             {page === "home" && (
               <TodayView
                 data={data}
-                assistant={connection.engine}
-                onOpenSettings={() => go({ page: "settings" })}
+                assistantStatus={conversation.status}
+                onOpenAssistant={(from) => setAtlasAi({ from })}
                 workspaceId={workspace.id}
                 onOpen={(target) => go({ page: target })}
                 onOpenTimetable={() =>
@@ -203,6 +214,14 @@ function WorkspaceLayout({
           </div>
         </main>
       </div>
+
+      <AssistantPanel
+        open={atlasAi !== undefined}
+        onOpenChange={(open) => !open && setAtlasAi(undefined)}
+        conversation={conversation}
+        origin={atlasAi?.from}
+        onOpenSettings={() => go({ page: "settings" })}
+      />
 
       <CommandPalette
         data={data}

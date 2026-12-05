@@ -1,59 +1,149 @@
 import {
   ASSISTANT_MESSAGE_MAX_LENGTH,
-  type AssistantEngine,
   type AssistantStatus,
   type MadeChange,
-  useAssistantConversation,
+  type useAssistantConversation,
 } from "@atlas/core";
-import { ArrowUp, Check, Mic, SquarePen, Undo2 } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+  ArrowUp,
+  CalendarRange,
+  Check,
+  FileText,
+  GraduationCap,
+  ListPlus,
+  type LucideIcon,
+  Mic,
+  Sparkles,
+  SquarePen,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { AtlasSphere } from "./atlas-sphere";
 
+export type Conversation = ReturnType<typeof useAssistantConversation>;
+
 const STATUS_TEXT: Record<AssistantStatus, string> = {
-  idle: "Ask about your tasks, schedule and documents.",
+  idle: "Your personal assistant, with your data.",
   listening: "Listening…",
   thinking: "Thinking…",
   responding: "Answering…",
 };
 
 /** Questions offered before anything has been asked. */
-const SUGGESTIONS = [
-  "What do I have tomorrow?",
-  "When is my next exam?",
-  "What am I forgetting?",
-  "Help me plan this week",
+const SUGGESTIONS: Array<{ text: string; icon: LucideIcon }> = [
+  { text: "Plan my week", icon: CalendarRange },
+  { text: "What should I study today?", icon: GraduationCap },
+  { text: "Summarize my documents", icon: FileText },
+  { text: "Show upcoming deadlines", icon: Check },
+  { text: "Create a task", icon: ListPlus },
 ];
+
+/** The drawing the sphere is made in, and how long opening takes. */
+const STAGE = 440;
+const OPEN_MS = 720;
+
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface AssistantPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What answers. Left out while no assistant is connected. */
-  engine?: AssistantEngine;
+  /** The conversation, kept by the workspace so closing does not end it. */
+  conversation: Conversation;
+  /** Where the sphere was when it was clicked, so it grows from there. */
+  origin?: DOMRect;
   /** Goes to where the assistant is connected. */
   onOpenSettings: () => void;
 }
 
 /**
- * The conversation with the assistant. With no engine it says so and takes
- * no messages; it never answers by itself.
+ * Atlas AI: the assistant, filling the window. The sphere grows out of
+ * where it was clicked and comes apart into orbits; closing reverses it.
+ * With no engine it says so and takes no messages; it never answers by
+ * itself.
  */
 export function AssistantPanel({
   open,
   onOpenChange,
-  engine,
+  conversation,
+  origin,
   onOpenSettings,
 }: AssistantPanelProps) {
-  // Kept here, outside the dialog, so closing it does not end the conversation.
+  // Mounted while open, and for the moment it takes to close.
+  const [shown, setShown] = useState(open);
+  const [closing, setClosing] = useState(false);
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setShown(true);
+      setClosing(false);
+    }
+  }, [open]);
+
+  function close() {
+    if (closing) return;
+    if (reducedMotion() || typeof window.matchMedia !== "function") {
+      setShown(false);
+      onOpenChange(false);
+      return;
+    }
+    setClosing(true);
+    setSettled(false);
+    window.setTimeout(() => {
+      setShown(false);
+      setClosing(false);
+      onOpenChange(false);
+    }, OPEN_MS * 0.75);
+  }
+
+  if (!shown) return null;
+  return createPortal(
+    <AtlasAiMode
+      conversation={conversation}
+      origin={origin}
+      closing={closing}
+      settled={settled}
+      onSettled={() => setSettled(true)}
+      onClose={close}
+      onOpenSettings={() => {
+        close();
+        onOpenSettings();
+      }}
+    />,
+    document.body,
+  );
+}
+
+function AtlasAiMode({
+  conversation,
+  origin,
+  closing,
+  settled,
+  onSettled,
+  onClose,
+  onOpenSettings,
+}: {
+  conversation: Conversation;
+  origin?: DOMRect;
+  closing: boolean;
+  settled: boolean;
+  onSettled: () => void;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
   const {
     messages,
     changes,
@@ -65,15 +155,63 @@ export function AssistantPanel({
     undoChange,
     reset,
     connected,
-  } = useAssistantConversation(engine);
+  } = conversation;
   const [draft, setDraft] = useState("");
+  const [entered, setEntered] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const busy = status !== "idle";
+  const talking = messages.length > 0;
+
+  // The rest of the window is out of reach while this is open.
+  useEffect(() => {
+    const others = [...document.body.children].filter(
+      (element) => !element.hasAttribute("data-atlas-ai"),
+    );
+    for (const element of others) element.setAttribute("inert", "");
+    return () => {
+      for (const element of others) element.removeAttribute("inert");
+    };
+  }, []);
+
+  // Grow from where the sphere was: start there, then move to the centre.
+  const [from, setFrom] = useState<string>();
+  const settle = useRef(onSettled);
+  settle.current = onSettled;
+  useLayoutEffect(() => {
+    const box = stage.current?.getBoundingClientRect();
+    if (origin && box && box.width > 0 && !reducedMotion()) {
+      const scale = origin.width / (box.width * 0.88);
+      const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
+      const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
+      setFrom(`translate(${dx}px, ${dy}px) scale(${scale})`);
+    }
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => setEntered(true)),
+    );
+    const timer = window.setTimeout(() => settle.current(), OPEN_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [origin]);
+
+  useEffect(() => {
+    if (settled) field.current?.focus();
+  }, [settled]);
 
   // Keep the newest words in view as they arrive.
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [messages, error, approval, changes]);
+
+  function handleKey(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      onClose();
+    }
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -82,29 +220,37 @@ export function AssistantPanel({
     setDraft("");
   }
 
+  const away = closing || !entered;
+  const statusText = !connected
+    ? "Not connected yet."
+    : approval
+      ? "Waiting for your answer."
+      : status === "thinking" && activity
+        ? `${activity}…`
+        : STATUS_TEXT[status];
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(38rem,calc(100svh-4rem))] flex-col gap-0 p-0 sm:max-w-lg">
-        <DialogHeader className="flex-row items-center gap-3 border-b border-border px-5 py-4">
-          <AtlasSphere status={status} size={40} />
-          <div className="grid gap-1">
-            <DialogTitle>ATLAS</DialogTitle>
-            <DialogDescription role="status" className="text-xs">
-              {!connected
-                ? "Not connected yet."
-                : approval
-                  ? "Waiting for your answer."
-                  : status === "thinking" && activity
-                    ? `${activity}…`
-                    : STATUS_TEXT[status]}
-            </DialogDescription>
-          </div>
-          {messages.length > 0 && (
+    <div
+      data-atlas-ai=""
+      role="dialog"
+      aria-modal="true"
+      aria-label="Atlas AI"
+      onKeyDown={handleKey}
+      className={cn(
+        "fixed inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-2xl transition-opacity duration-500 ease-atlas motion-reduce:transition-none",
+        away ? "opacity-0" : "opacity-100",
+      )}
+    >
+      <div
+        data-tauri-drag-region
+        className="flex h-14 shrink-0 items-center justify-end gap-1 px-5"
+      >
+        <div>
+          {talking && (
             <Button
               variant="ghost"
               size="sm"
-              // Clear of the close button in the corner.
-              className="mr-8 ml-auto text-muted-foreground"
+              className="text-muted-foreground"
               disabled={busy}
               onClick={reset}
             >
@@ -112,139 +258,222 @@ export function AssistantPanel({
               New conversation
             </Button>
           )}
-        </DialogHeader>
-
-        <div
-          role="log"
-          aria-label="Conversation"
-          className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          className="text-muted-foreground"
+          onClick={onClose}
         >
-          {messages.length === 0 && (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-              <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-                {connected
-                  ? "Ask what is on tomorrow, when your next exam is, or to add a task. It looks things up in your workspace, and asks before it changes anything."
-                  : "The assistant is not connected. It uses OpenAI with your own API key, which you add in Settings."}
-              </p>
-              {connected && (
-                <ul aria-label="Suggestions" className="mt-1 grid gap-1.5">
-                  {SUGGESTIONS.map((question) => (
-                    <li key={question}>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full font-normal"
-                        onClick={() => void send(question)}
-                      >
-                        {question}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!connected && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    onOpenChange(false);
-                    onOpenSettings();
-                  }}
-                >
-                  Open Settings
-                </Button>
-              )}
-            </div>
+          <X />
+        </Button>
+      </div>
+
+      <div
+        className={cn(
+          "mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-6 pb-6",
+          !talking && "justify-center",
+        )}
+      >
+        <div
+          className={cn(
+            "flex shrink-0 justify-center transition-[height,margin] duration-500 ease-atlas motion-reduce:transition-none",
+            talking ? "-mt-6 h-36" : "h-[19rem]",
           )}
-          <ol aria-label="Messages" className="grid gap-4">
-            {messages.flatMap((message) => [
-              <li
-                key={message.id}
-                className={cn(
-                  "max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap",
-                  message.role === "user"
-                    ? "justify-self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-accent-foreground"
-                    : "justify-self-start",
-                )}
-              >
-                <span className="sr-only">
-                  {message.role === "user" ? "You: " : "ATLAS: "}
-                </span>
-                {message.text}
-              </li>,
-              ...changes
-                .filter((change) => change.afterMessageId === message.id)
-                .map((change) => (
-                  <ChangeLine
-                    key={change.id}
-                    change={change}
-                    busy={busy}
-                    onUndo={() => void undoChange(change.id)}
-                  />
-                )),
-            ])}
-          </ol>
-          {error && (
-            <p role="alert" className="mt-4 text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          {approval && (
-            <fieldset className="mt-4 rounded-xl border border-border bg-background/60 p-3.5">
-              <legend className="sr-only">Approval</legend>
-              <p className="text-xs text-muted-foreground">
-                ATLAS wants to make a change
-              </p>
-              <p className="mt-1 text-sm font-medium">{approval.summary}</p>
-              <div className="mt-3 flex justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => approval.answer(false)}
-                >
-                  Don't allow
-                </Button>
-                <Button size="sm" onClick={() => approval.answer(true)}>
-                  Allow
-                </Button>
-              </div>
-            </fieldset>
-          )}
-          <div ref={end} />
+        >
+          <div
+            ref={stage}
+            className="transition-transform ease-atlas motion-reduce:transition-none"
+            style={{
+              width: STAGE,
+              height: STAGE,
+              marginTop: -(STAGE - (talking ? 144 : 304)) / 2,
+              transitionDuration: `${OPEN_MS}ms`,
+              transform:
+                away && from ? from : talking ? "scale(0.38)" : "scale(0.78)",
+            }}
+          >
+            <AtlasSphere status={status} size={STAGE} open={away ? 0 : 1} />
+          </div>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex items-center gap-2 border-t border-border px-4 py-3"
+        <div
+          className={cn(
+            "text-center transition-[opacity,transform] duration-500 ease-atlas motion-reduce:transition-none",
+            away ? "translate-y-2 opacity-0" : "opacity-100",
+          )}
         >
-          {/* Voice comes later; the control is in place and switched off. */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled
-            aria-label="Speak to ATLAS (voice is not available yet)"
+          <h2
+            className={cn(
+              "font-heading tracking-tight",
+              talking ? "text-xl" : "text-4xl",
+            )}
           >
-            <Mic />
-          </Button>
-          <Input
-            aria-label="Message ATLAS"
-            value={draft}
-            disabled={!connected}
-            maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
-            placeholder={connected ? "Ask ATLAS" : "Not connected yet"}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <Button
-            type="submit"
-            size="icon"
-            aria-label="Send"
-            disabled={!connected || busy || !draft.trim()}
+            Atlas AI
+          </h2>
+          <p role="status" className="mt-2 text-sm text-muted-foreground">
+            {statusText}
+          </p>
+        </div>
+
+        {talking && (
+          <div
+            role="log"
+            aria-label="Conversation"
+            className="mt-6 min-h-0 flex-1 overflow-y-auto"
           >
-            <ArrowUp />
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
+            <ol aria-label="Messages" className="grid gap-4 pb-2">
+              {messages.flatMap((message) => [
+                <li
+                  key={message.id}
+                  className={cn(
+                    "max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap",
+                    message.role === "user"
+                      ? "justify-self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-accent-foreground"
+                      : "justify-self-start",
+                  )}
+                >
+                  <span className="sr-only">
+                    {message.role === "user" ? "You: " : "ATLAS: "}
+                  </span>
+                  {message.text}
+                </li>,
+                ...changes
+                  .filter((change) => change.afterMessageId === message.id)
+                  .map((change) => (
+                    <ChangeLine
+                      key={change.id}
+                      change={change}
+                      busy={busy}
+                      onUndo={() => void undoChange(change.id)}
+                    />
+                  )),
+              ])}
+            </ol>
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            {approval && (
+              <fieldset className="mt-4 rounded-xl border border-border bg-card p-3.5 shadow-card">
+                <legend className="sr-only">Approval</legend>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-signal"
+                  />
+                  ATLAS wants to make a change
+                </p>
+                <p className="mt-1 text-sm font-medium">{approval.summary}</p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => approval.answer(false)}
+                  >
+                    Don't allow
+                  </Button>
+                  <Button size="sm" onClick={() => approval.answer(true)}>
+                    Allow
+                  </Button>
+                </div>
+              </fieldset>
+            )}
+            <div ref={end} />
+          </div>
+        )}
+        {!talking && error && (
+          <p role="alert" className="mt-4 text-center text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
+        <div
+          className={cn(
+            "transition-[opacity,transform] delay-100 duration-500 ease-atlas motion-reduce:transition-none",
+            talking ? "mt-4" : "mt-8",
+            away ? "translate-y-3 opacity-0" : "opacity-100",
+          )}
+        >
+          <form
+            onSubmit={handleSubmit}
+            className="flex items-center gap-1 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-4 shadow-card focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/20"
+          >
+            <Sparkles
+              aria-hidden="true"
+              strokeWidth={1.75}
+              className="size-4 shrink-0 text-signal"
+            />
+            <input
+              ref={field}
+              aria-label="Message ATLAS"
+              value={draft}
+              disabled={!connected}
+              maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
+              placeholder={connected ? "Ask anything…" : "Not connected yet"}
+              onChange={(event) => setDraft(event.target.value)}
+              className="h-9 min-w-0 flex-1 bg-transparent px-2 text-[0.95rem] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+            />
+            {/* Voice comes later; the control is in place and switched off. */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled
+              aria-label="Speak to ATLAS (voice is not available yet)"
+            >
+              <Mic />
+            </Button>
+            <Button
+              type="submit"
+              size="icon"
+              aria-label="Send"
+              className="rounded-xl"
+              disabled={!connected || busy || !draft.trim()}
+            >
+              <ArrowUp />
+            </Button>
+          </form>
+
+          {!talking && connected && (
+            <ul
+              aria-label="Suggestions"
+              className="mt-4 flex flex-wrap justify-center gap-2"
+            >
+              {SUGGESTIONS.map(({ text, icon: Icon }) => (
+                <li key={text}>
+                  <button
+                    type="button"
+                    onClick={() => void send(text)}
+                    className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[0.8rem] text-foreground/80 outline-none transition-colors duration-150 hover:bg-surface hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      strokeWidth={1.75}
+                      className="size-3.5 text-muted-foreground"
+                    />
+                    {text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!connected && (
+            <div className="mt-5 grid justify-items-center gap-3 text-center">
+              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+                The assistant is not connected. It uses OpenAI with your own API
+                key, which you add in Settings.
+              </p>
+              <Button variant="outline" onClick={onOpenSettings}>
+                Open Settings
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -38,6 +38,7 @@ Run from the repo root (pnpm + Turborepo).
 
 ```sh
 pnpm dev:desktop   # Tauri window with hot reload
+pnpm --filter @atlas/desktop dev   # then open http://localhost:1420/preview.html?theme=light|dark&assistant=1 for the design preview on sample data
 pnpm dev:mobile    # Metro; press i for the iOS simulator (Expo Go)
 pnpm lint          # Biome check
 pnpm format        # Biome check --write
@@ -98,11 +99,11 @@ If `cargo` is not found, prefix the command with `PATH="/opt/homebrew/opt/rustup
 
 ## Look and feel
 
-- The target is a calm, Apple-inspired Mac app: minimal, few boxes and borders, careful type and spacing, smooth but restrained motion, full keyboard use, reduced-motion respected. Avoid heavy gradients and dashboard clutter. Set parts of a page apart with a heading, a hairline and space, not with cards.
-- Colours come in two layers in `apps/desktop/src/index.css`: the official palette (`--atlas-navy`, `--atlas-gold`, `--atlas-aqua`, `--atlas-teal`, `--atlas-sand`) and the roles built from it. Components use only roles (`bg-background`, `text-muted-foreground`, `text-link`), never a hex value or a palette colour. See `docs/decisions/0003-theme-and-device-preferences.md`.
+- The target is a calm, Apple-inspired Mac app (macOS, Notion, Linear, with a subtle Jarvis feel around the assistant): minimal, careful type and spacing, smooth but restrained motion, full keyboard use, reduced-motion respected. Avoid heavy gradients, neon and HUD effects, and dashboard clutter. Cards (`rounded-xl border bg-card shadow-card`) are for dashboards such as Home; list and editor pages set parts apart with a heading, a hairline and space. See `docs/decisions/0007-polar-design-and-atlas-ai-mode.md`.
+- Colours come in two layers in `apps/desktop/src/index.css`: the palette (Polar White, Glacier Blue, Racing Red, ink, slate, navy; `--atlas-*`) and the roles built from it. Components use only roles (`bg-background`, `bg-card`, `bg-surface`, `text-muted-foreground`, `text-link`, `bg-signal`, `shadow-card`), never a hex value or a palette colour. Light is "Polar", dark is "Navy". See decisions 0003 and 0007.
 - The theme is `data-theme="light"` or `"dark"` on `<html>`, set from the Appearance setting (`src/lib/appearance.ts`); there is no `.dark` class and no media query. Tailwind's `dark:` variant follows it. Check any visual change in both themes.
-- Teal (`primary`) is for what can be pressed, aqua (`accent`) for what is selected, gold (`signal`) for "now" and small indicators only. Teal is too light for small text on sand: use `text-link`. Errors use `destructive`. Hover is `hover:bg-foreground/6`, so it never looks like a selection.
-- Titles use `font-heading` (the system serif); everything else is the system sans.
+- Deep glacier (`primary`) is for what can be pressed, glacier blue (`accent`) for what is selected, and red (`signal`) only for emphasis: "now", today, alerts, the selected section's marker, favourites and small assistant details, never large areas (60/30/10). Small links use `text-link`. Errors use `destructive`. Hover is `hover:bg-foreground/6`, so it never looks like a selection.
+- Titles, dates and key figures use `font-heading` (the system serif); everything else is the system sans.
 - Tick boxes get the `atlas-check` class; the platform's own box ignores the theme.
 - Feature folders keep their older names: Home is `features/today`; Schedule is `features/schedule`, with the timetable editor still in `features/timetable`.
 - Navigation goes through one function in `features/workspace/workspace-screen.tsx`, `go(destination)`, with a `Destination` (`features/workspace/destination.ts`): a section plus, optionally, the area or the single item to open. A screen that can be linked into takes `initial…` props for that. Do not add separate navigation state.
@@ -115,7 +116,7 @@ If `cargo` is not found, prefix the command with `PATH="/opt/homebrew/opt/rustup
 
 Read `docs/decisions/0004-assistant-with-the-users-own-key.md` before changing any of this.
 
-- The assistant is reached through the sphere on Home (`features/assistant/atlas-sphere.tsx`, styled under `.atlas-sphere` in `index.css`). The sphere is the one place gradients and glow are allowed. Its `status` (idle, listening, thinking, responding) decides how it moves.
+- The assistant is Atlas AI (`features/assistant/assistant-panel.tsx`), a full-window mode opened from the sphere on Home, the sidebar or ⌘J; the conversation is kept by the workspace. The sphere is particles on a canvas (`features/assistant/particle-sphere.tsx`, wrapped by `atlas-sphere.tsx`); it is the one place glow is allowed. Its `status` (idle, listening, thinking, responding) decides how it moves, and `open` lets it come apart into orbits.
 - It answers with OpenAI, using the user's own API key. The key lives in the macOS keychain and is read only by native code (`src-tauri/src/assistant.rs`), which also makes the requests. Never pass the key to the web view, log it, or store it anywhere else.
 - Layers, all in `packages/core/src`: `assistant.ts` (interfaces), `assistant-tool.ts` (what a tool is, and lookups the tools share), `assistant-tools.ts` (the tools that read, and the full list) with `assistant-tools-documents.ts`, `assistant-tools-tasks.ts` and `assistant-tools-schedule.ts` (the tools that change things, by area), `assistant-engine.ts` (the tool loop, provider-neutral through `ChatModel`), `openai.ts` (OpenAI's format). The desktop glue is `apps/desktop/src/lib/assistant-access.ts`.
 - A new ability is a new tool: a Zod input schema, a `run` over `AtlasData`, and, if it changes anything, a `summary` in plain words, which makes the engine ask the person first, and a call to `context.onUndo` with how to put things back, which the panel offers as Undo. Never let a tool that changes data run without a `summary`, and never give the model a way around `AtlasData`. Add every new change tool to the undo cases in `assistant-tools.test.ts`, which checks that undo restores the workspace exactly.
