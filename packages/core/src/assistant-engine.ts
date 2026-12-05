@@ -78,7 +78,8 @@ async function runTool(
   {
     confirm,
     onActivity,
-  }: Pick<AssistantReplyHandlers, "confirm" | "onActivity">,
+    onChange,
+  }: Pick<AssistantReplyHandlers, "confirm" | "onActivity" | "onChange">,
 ): Promise<unknown> {
   const tool = tools.find((candidate) => candidate.name === call.name);
   if (!tool) return { error: "There is no such tool." };
@@ -98,11 +99,20 @@ async function runTool(
 
   try {
     onActivity?.(tool.doing);
-    if (tool.summary) {
-      const allowed = await confirm(await tool.summary(input.data, context));
-      if (!allowed) return { error: "The person did not allow this." };
-    }
-    return await tool.run(input.data, context);
+    if (!tool.summary) return await tool.run(input.data, context);
+
+    const summary = await tool.summary(input.data, context);
+    const allowed = await confirm(summary);
+    if (!allowed) return { error: "The person did not allow this." };
+    let undo: (() => Promise<void>) | undefined;
+    const result = await tool.run(input.data, {
+      ...context,
+      onUndo: (reverse) => {
+        undo = reverse;
+      },
+    });
+    onChange?.({ summary, undo });
+    return result;
   } catch (cause) {
     return {
       error: cause instanceof Error ? cause.message : "The tool failed.",
@@ -144,7 +154,9 @@ export function createAssistantEngine({
       };
       const messages: ChatMessage[] = conversation.map((message) => ({
         role: message.role,
-        text: message.text,
+        text: message.note
+          ? `${message.text}\n\n(${message.note})`
+          : message.text,
       }));
 
       for (let round = 0; round < MAX_ROUNDS; round++) {

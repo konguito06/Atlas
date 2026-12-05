@@ -5,6 +5,8 @@ import {
   count,
   date,
   endTime,
+  entryDraftOf,
+  eventDraftOf,
   findEntry,
   findEvent,
   findTimetable,
@@ -12,6 +14,7 @@ import {
   minutesOf,
   quoted,
   time,
+  timetableSettingsOf,
   tool,
 } from "./assistant-tool";
 import { formatLocalDate } from "./dates";
@@ -80,6 +83,7 @@ export const SCHEDULE_TOOLS = [
         workspaceId: context.workspaceId,
         ...checked.value,
       });
+      context.onUndo?.(() => context.data.deleteEvent(created.id));
       return { added: true, id: created.id, title: created.title };
     },
   }),
@@ -155,6 +159,9 @@ export const SCHEDULE_TOOLS = [
       });
       if (!checked.ok) throw new Error(checked.message);
       const saved = await context.data.updateEvent(eventId, checked.value);
+      context.onUndo?.(async () => {
+        await context.data.updateEvent(eventId, eventDraftOf(event));
+      });
       return {
         saved: true,
         title: saved.title,
@@ -175,11 +182,18 @@ export const SCHEDULE_TOOLS = [
       return `Delete the event ${quoted(event.title)} on ${formatLocalDate(
         event.date,
         context.today,
-      )}, ${span(event.startMinute, event.endMinute)}. This can't be undone.`;
+      )}, ${span(event.startMinute, event.endMinute)}.`;
     },
     async run({ id: eventId }, context) {
       const event = await findEvent(context, eventId);
       await context.data.deleteEvent(eventId);
+      context.onUndo?.(async () => {
+        await context.data.createEvent({
+          id: event.id,
+          workspaceId: context.workspaceId,
+          ...eventDraftOf(event),
+        });
+      });
       return { deleted: true, title: event.title };
     },
   }),
@@ -205,6 +219,7 @@ export const SCHEDULE_TOOLS = [
         workspaceId: context.workspaceId,
         ...checked.value,
       });
+      context.onUndo?.(() => context.data.deleteTimetable(created.id));
       return { added: true, id: created.id, name: created.name };
     },
   }),
@@ -248,6 +263,12 @@ export const SCHEDULE_TOOLS = [
         timetableId,
         checked.value,
       );
+      context.onUndo?.(async () => {
+        await context.data.updateTimetable(
+          timetableId,
+          timetableSettingsOf(timetable),
+        );
+      });
       return { saved: true, name: saved.name };
     },
   }),
@@ -264,11 +285,26 @@ export const SCHEDULE_TOOLS = [
         .length;
       return `Delete the timetable ${quoted(timetable.name)}${
         classes ? ` and its ${count(classes, "class", "classes")}` : ""
-      }. This can't be undone.`;
+      }.`;
     },
     async run({ id: timetableId }, context) {
       const timetable = await findTimetable(context, timetableId);
+      const classes = await context.data.listTimetableEntries(timetableId);
       await context.data.deleteTimetable(timetableId);
+      context.onUndo?.(async () => {
+        await context.data.createTimetable({
+          id: timetable.id,
+          workspaceId: context.workspaceId,
+          ...timetableSettingsOf(timetable),
+        });
+        for (const entry of classes) {
+          await context.data.createTimetableEntry({
+            id: entry.id,
+            timetableId: timetable.id,
+            ...entryDraftOf(entry),
+          });
+        }
+      });
       return { deleted: true, name: timetable.name };
     },
   }),
@@ -309,6 +345,7 @@ export const SCHEDULE_TOOLS = [
         timetableId: input.timetableId,
         ...checked.value,
       });
+      context.onUndo?.(() => context.data.deleteTimetableEntry(created.id));
       return { added: true, id: created.id, title: created.title };
     },
   }),
@@ -365,6 +402,9 @@ export const SCHEDULE_TOOLS = [
         entryId,
         checked.value,
       );
+      context.onUndo?.(async () => {
+        await context.data.updateTimetableEntry(entryId, entryDraftOf(entry));
+      });
       return { saved: true, title: saved.title };
     },
   }),
@@ -379,11 +419,18 @@ export const SCHEDULE_TOOLS = [
       const entry = await findEntry(context, entryId);
       return `Delete the class ${quoted(entry.title)} on ${weekdayName(
         entry.day,
-      )}s, ${span(entry.startMinute, entry.endMinute)}, from every week. This can't be undone.`;
+      )}s, ${span(entry.startMinute, entry.endMinute)}, from every week.`;
     },
     async run({ id: entryId }, context) {
       const entry = await findEntry(context, entryId);
       await context.data.deleteTimetableEntry(entryId);
+      context.onUndo?.(async () => {
+        await context.data.createTimetableEntry({
+          id: entry.id,
+          timetableId: entry.timetableId,
+          ...entryDraftOf(entry),
+        });
+      });
       return { deleted: true, title: entry.title };
     },
   }),

@@ -1,13 +1,15 @@
 import { z } from "zod";
 import type { AtlasData, DocumentSummary, TrashedDocument } from "./data";
-import type { CalendarEvent } from "./events";
-import type { Exam } from "./exams";
+import type { CalendarEvent, CalendarEventDraft } from "./events";
+import type { Exam, ExamDraft } from "./exams";
 import type { Folder } from "./library";
-import type { Project, Task } from "./tasks";
+import type { Project, Task, TaskDraft } from "./tasks";
 import {
   TIMETABLE_COLORS,
   type Timetable,
   type TimetableEntry,
+  type TimetableEntryDraft,
+  type TimetableSettings,
   timeToMinutes,
 } from "./timetables";
 
@@ -25,6 +27,11 @@ export interface ToolContext {
   workspaceId: string;
   /** Today's date where the person is, YYYY-MM-DD. */
   today: string;
+  /**
+   * A tool that changes something hands over here how to put things back
+   * as they were, once the change is made.
+   */
+  onUndo?: (undo: () => Promise<void>) => void;
 }
 
 export interface AssistantTool<Input = unknown> {
@@ -137,4 +144,70 @@ export const findFolder = finder<Folder>(
 /** "3 subtasks", "1 task". */
 export function count(amount: number, one: string, many = `${one}s`): string {
   return `${amount} ${amount === 1 ? one : many}`;
+}
+
+// What it takes to put an item back as it was: everything the person can
+// edit, without the id and the times the database keeps.
+
+export function taskDraftOf(task: Task): TaskDraft {
+  const {
+    title,
+    notes,
+    priority,
+    dueDate,
+    dueTime,
+    projectId,
+    examId,
+    parentId,
+  } = task;
+  return {
+    title,
+    notes,
+    priority,
+    dueDate,
+    dueTime,
+    projectId,
+    examId,
+    parentId,
+  };
+}
+
+export function examDraftOf({
+  subject,
+  date,
+  time,
+  location,
+  notes,
+}: Exam): ExamDraft {
+  return { subject, date, time, location, notes };
+}
+
+export function eventDraftOf(event: CalendarEvent): CalendarEventDraft {
+  const { title, date, startMinute, endMinute, location, notes, color } = event;
+  return { title, date, startMinute, endMinute, location, notes, color };
+}
+
+export function timetableSettingsOf({
+  name,
+  days,
+  startHour,
+  endHour,
+}: Timetable): TimetableSettings {
+  return { name, days, startHour, endHour };
+}
+
+export function entryDraftOf(entry: TimetableEntry): TimetableEntryDraft {
+  const { title, day, startMinute, endMinute, location, color } = entry;
+  return { title, day, startMinute, endMinute, location, color };
+}
+
+/** Adds a deleted task back with its id, status included. */
+export async function recreateTask(
+  { data, workspaceId }: ToolContext,
+  task: Task,
+): Promise<void> {
+  await data.createTask({ id: task.id, workspaceId, ...taskDraftOf(task) });
+  if (task.status !== "todo") {
+    await data.updateTask(task.id, { status: task.status });
+  }
 }

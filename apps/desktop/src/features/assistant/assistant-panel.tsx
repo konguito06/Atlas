@@ -2,9 +2,10 @@ import {
   ASSISTANT_MESSAGE_MAX_LENGTH,
   type AssistantEngine,
   type AssistantStatus,
+  type MadeChange,
   useAssistantConversation,
 } from "@atlas/core";
-import { ArrowUp, Mic, SquarePen } from "lucide-react";
+import { ArrowUp, Check, Mic, SquarePen, Undo2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,11 +56,13 @@ export function AssistantPanel({
   // Kept here, outside the dialog, so closing it does not end the conversation.
   const {
     messages,
+    changes,
     status,
     error,
     approval,
     activity,
     send,
+    undoChange,
     reset,
     connected,
   } = useAssistantConversation(engine);
@@ -70,7 +73,7 @@ export function AssistantPanel({
   // Keep the newest words in view as they arrive.
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, error, approval]);
+  }, [messages, error, approval, changes]);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -153,7 +156,7 @@ export function AssistantPanel({
             </div>
           )}
           <ol aria-label="Messages" className="grid gap-4">
-            {messages.map((message) => (
+            {messages.flatMap((message) => [
               <li
                 key={message.id}
                 className={cn(
@@ -167,8 +170,18 @@ export function AssistantPanel({
                   {message.role === "user" ? "You: " : "ATLAS: "}
                 </span>
                 {message.text}
-              </li>
-            ))}
+              </li>,
+              ...changes
+                .filter((change) => change.afterMessageId === message.id)
+                .map((change) => (
+                  <ChangeLine
+                    key={change.id}
+                    change={change}
+                    busy={busy}
+                    onUndo={() => void undoChange(change.id)}
+                  />
+                )),
+            ])}
           </ol>
           {error && (
             <p role="alert" className="mt-4 text-sm text-destructive">
@@ -232,5 +245,47 @@ export function AssistantPanel({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A change the assistant made, with the way to take it back. */
+function ChangeLine({
+  change,
+  busy,
+  onUndo,
+}: {
+  change: MadeChange;
+  busy: boolean;
+  onUndo: () => void;
+}) {
+  const undone = change.state === "undone";
+  return (
+    <li className="flex max-w-[85%] items-start gap-2 justify-self-start text-xs text-muted-foreground">
+      {undone ? (
+        <Undo2 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      ) : (
+        <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      )}
+      <p className="min-w-0 flex-1 leading-relaxed">
+        <span className="sr-only">{undone ? "Undone: " : "Changed: "}</span>
+        <span className={cn(undone && "line-through")}>{change.summary}</span>
+      </p>
+      {undone ? (
+        <span className="shrink-0">Undone</span>
+      ) : (
+        change.undo && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-my-1 shrink-0 text-muted-foreground"
+            disabled={busy || change.state === "undoing"}
+            aria-label={`Undo: ${change.summary}`}
+            onClick={onUndo}
+          >
+            {change.state === "undoing" ? "Undoing…" : "Undo"}
+          </Button>
+        )
+      )}
+    </li>
   );
 }

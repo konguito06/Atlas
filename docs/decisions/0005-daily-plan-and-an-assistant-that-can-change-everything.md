@@ -28,5 +28,5 @@ ATLAS is meant to become an AI-assisted planner for daily life, not only a place
 
 - Events gain optional `taskId` and `examId` fields. That needs a new migration, and changes to `AtlasData`, the shared contract tests and the desktop fake.
 - The calendar must let you move and resize events (roadmap step 5) before the plan feels editable, so dragging comes early.
-- With delete tools, a mistaken approval loses data. An undo for the assistant's last change, or a log of what it changed, becomes worth building soon after.
+- With delete tools, a mistaken approval could lose data. Every change the assistant makes is therefore listed in the conversation with an Undo, which puts the workspace back exactly as it was (added 2026-12-05). Undo lasts as long as the conversation; it is not kept across New conversation or a restart.
 - More tools make the tool list the model sees longer. If answers get worse, the tools can be grouped by section and offered only when relevant.

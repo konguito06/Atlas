@@ -161,9 +161,7 @@ describe("tasks and subtasks", () => {
 
     const { said } = await use("delete_task", { id: "t1" });
 
-    expect(said).toBe(
-      "Delete the task “Write chapter 2” and its 2 subtasks. This can't be undone.",
-    );
+    expect(said).toBe("Delete the task “Write chapter 2” and its 2 subtasks.");
     expect(await data.listTasks(workspaceId)).toEqual([]);
   });
 });
@@ -237,7 +235,7 @@ describe("exams", () => {
     const { said } = await use("delete_exam", { id: "x1" });
 
     expect(said).toBe(
-      `Delete the exam “Statistics” on ${day("2026-12-01")}; its 1 linked task will be kept. This can't be undone.`,
+      `Delete the exam “Statistics” on ${day("2026-12-01")}; its 1 linked task will be kept.`,
     );
     expect(await data.listExams(workspaceId)).toEqual([]);
     expect((await data.listTasks(workspaceId))[0]?.examId).toBeNull();
@@ -295,7 +293,7 @@ describe("events", () => {
     const { said } = await use("delete_event", { id: "e1" });
 
     expect(said).toBe(
-      `Delete the event “Dentist” on ${day("2026-11-14")}, 10:00 to 10:45. This can't be undone.`,
+      `Delete the event “Dentist” on ${day("2026-11-14")}, 10:00 to 10:45.`,
     );
     expect(await data.listEvents(workspaceId)).toEqual([]);
   });
@@ -359,7 +357,7 @@ describe("timetables", () => {
     });
 
     expect(await summary("delete_timetable", { id: timetableId })).toBe(
-      "Delete the timetable “Spring” and its 1 class. This can't be undone.",
+      "Delete the timetable “Spring” and its 1 class.",
     );
     await run("delete_timetable", { id: timetableId });
     expect(await data.listTimetables(workspaceId)).toEqual([]);
@@ -388,7 +386,7 @@ describe("timetables", () => {
     const { said } = await use("delete_timetable_class", { id: "c1" });
 
     expect(said).toBe(
-      "Delete the class “Chemistry” on Mondays, 10:00 to 11:00, from every week. This can't be undone.",
+      "Delete the class “Chemistry” on Mondays, 10:00 to 11:00, from every week.",
     );
     expect(await data.listTimetableEntries("tt")).toEqual([]);
   });
@@ -551,4 +549,202 @@ test("nothing is changed for an id that does not exist", async () => {
     await expect(summary(name, { id: "ghost" })).rejects.toThrow(message);
     await expect(run(name, { id: "ghost" })).rejects.toThrow(message);
   }
+});
+
+describe("undo", () => {
+  /** Everything stored, without the times the database sets by itself. */
+  async function snapshot() {
+    const byId = <Item extends { id: string }>(items: Item[]) =>
+      [...items].sort((a, b) => a.id.localeCompare(b.id));
+    const strip = <Item extends object>(item: Item, ...keys: string[]) =>
+      Object.fromEntries(
+        Object.entries(item).filter(([key]) => !keys.includes(key)),
+      );
+    const timetables = await data.listTimetables(workspaceId);
+    const documents = await data.listDocuments(workspaceId);
+    return {
+      tasks: byId(await data.listTasks(workspaceId)).map((task) =>
+        strip(task, "createdAt", "completedAt"),
+      ),
+      projects: byId(await data.listProjects(workspaceId)),
+      exams: byId(await data.listExams(workspaceId)).map((exam) =>
+        strip(exam, "createdAt"),
+      ),
+      events: byId(await data.listEvents(workspaceId)).map((event) =>
+        strip(event, "createdAt"),
+      ),
+      timetables: byId(timetables),
+      entries: byId(
+        (
+          await Promise.all(
+            timetables.map((timetable) =>
+              data.listTimetableEntries(timetable.id),
+            ),
+          )
+        ).flat(),
+      ),
+      folders: byId(await data.listFolders(workspaceId)),
+      documents: await Promise.all(
+        byId(documents).map(async (document) => ({
+          ...strip(document, "updatedAt", "createdAt"),
+          content: await data.getDocumentContent(document.id),
+        })),
+      ),
+      trash: byId(await data.listTrash(workspaceId)).map((document) =>
+        strip(document, "updatedAt", "createdAt", "deletedAt"),
+      ),
+    };
+  }
+
+  beforeEach(async () => {
+    await data.createProject({
+      id: "p1",
+      workspaceId,
+      name: "Thesis",
+      color: "blue",
+    });
+    await data.createExam({
+      id: "x1",
+      workspaceId,
+      subject: "Statistics",
+      date: "2026-12-01",
+      time: "09:00",
+      location: "Hall A",
+      notes: "Bring a calculator",
+    });
+    await addTask("t1", "Write chapter 2", {
+      projectId: "p1",
+      examId: "x1",
+      dueDate: "2026-11-20",
+      dueTime: "17:00",
+      priority: "high",
+      notes: "Long one",
+    });
+    await data.updateTask("t1", { status: "doing" });
+    await addTask("t2", "Outline", { parentId: "t1" });
+    await data.updateTask("t2", { status: "done" });
+    await addTask("t3", "Revise", { examId: "x1" });
+    await data.createEvent({
+      id: "e1",
+      workspaceId,
+      title: "Dentist",
+      date: "2026-11-14",
+      startMinute: 600,
+      endMinute: 645,
+      location: "Clinic",
+      notes: "",
+      color: "rose",
+    });
+    await data.createTimetable({
+      id: "tt",
+      workspaceId,
+      name: "Spring",
+      days: [1, 2, 3, 4, 5],
+      startHour: 8,
+      endHour: 20,
+    });
+    await data.createTimetableEntry({
+      id: "c1",
+      timetableId: "tt",
+      title: "Physics",
+      day: 2,
+      startMinute: 540,
+      endMinute: 630,
+      location: "Lab",
+      color: "green",
+    });
+    await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
+    await data.createFolder({ id: "f2", workspaceId, name: "Work" });
+    await data.createDocument({ id: "d1", workspaceId, folderId: "f1" });
+    await data.renameDocument("d1", "Lisbon");
+    await data.saveDocumentContent(
+      "d1",
+      markdownToDocument("# Lisbon\n\n- Ferry"),
+    );
+    await data.createDocument({ id: "d2", workspaceId });
+    await data.trashDocument("d2");
+  });
+
+  const changes: Array<[name: string, input: object]> = [
+    ["create_task", { title: "New", parentId: "t1", projectId: "p1" }],
+    ["complete_task", { id: "t1" }],
+    [
+      "update_task",
+      {
+        id: "t1",
+        title: "Other",
+        notes: "",
+        dueDate: null,
+        priority: "low",
+        status: "done",
+        projectId: null,
+        examId: null,
+      },
+    ],
+    ["update_task", { id: "t3", parentId: "t1" }],
+    ["delete_task", { id: "t1" }],
+    ["create_project", { name: "Garden" }],
+    ["update_project", { id: "p1", name: "Book", color: "rose" }],
+    ["delete_project", { id: "p1" }],
+    ["create_exam", { subject: "Law", date: "2026-12-10" }],
+    ["update_exam", { id: "x1", date: "2026-12-02", time: null, notes: "" }],
+    ["delete_exam", { id: "x1" }],
+    ["create_event", { title: "Run", date: "2026-11-15" }],
+    ["update_event", { id: "e1", allDay: true, title: "Doctor" }],
+    ["delete_event", { id: "e1" }],
+    ["create_timetable", { name: "Autumn" }],
+    ["update_timetable", { id: "tt", days: [1, 3], endHour: 18 }],
+    ["delete_timetable", { id: "tt" }],
+    [
+      "create_timetable_class",
+      {
+        timetableId: "tt",
+        title: "Art",
+        day: 5,
+        startTime: "10:00",
+        endTime: "11:00",
+      },
+    ],
+    ["update_timetable_class", { id: "c1", day: 3, endTime: "12:00" }],
+    ["delete_timetable_class", { id: "c1" }],
+    ["create_document", { title: "New", folderId: "f2", content: "Hello" }],
+    ["write_document", { id: "d1", mode: "append", content: "More" }],
+    ["write_document", { id: "d1", mode: "replace", content: "All new" }],
+    [
+      "update_document",
+      { id: "d1", title: "Porto", folderId: null, favourite: true },
+    ],
+    ["update_document", { id: "d1", folderId: "f2" }],
+    ["trash_document", { id: "d1" }],
+    ["restore_document", { id: "d2" }],
+    ["create_folder", { name: "Home" }],
+    ["rename_folder", { id: "f1", name: "Travel" }],
+    ["delete_folder", { id: "f1" }],
+  ];
+
+  test("covers every tool that changes something", () => {
+    expect(new Set(changes.map(([name]) => name))).toEqual(
+      new Set(
+        ASSISTANT_TOOLS.filter((tool) => tool.summary).map((tool) => tool.name),
+      ),
+    );
+  });
+
+  test.each(changes)("%s %j can be put back exactly", async (name, input) => {
+    const before = await snapshot();
+    let undo: (() => Promise<void>) | undefined;
+    const tool = toolNamed(name);
+
+    await tool.run(tool.input.parse(input), {
+      ...context,
+      onUndo: (reverse) => {
+        undo = reverse;
+      },
+    });
+    expect(await snapshot()).not.toEqual(before);
+    expect(undo).toBeDefined();
+
+    await undo?.();
+    expect(await snapshot()).toEqual(before);
+  });
 });

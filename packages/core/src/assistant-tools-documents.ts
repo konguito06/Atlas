@@ -157,6 +157,10 @@ export const DOCUMENT_TOOLS = [
         workspaceId: context.workspaceId,
         folderId: input.folderId ?? null,
       });
+      context.onUndo?.(async () => {
+        await context.data.trashDocument(documentId);
+        await context.data.deleteDocumentForever(documentId);
+      });
       await context.data.renameDocument(documentId, input.title.trim());
       if (input.content) {
         await context.data.saveDocumentContent(
@@ -207,6 +211,9 @@ export const DOCUMENT_TOOLS = [
       const checked = parseDocument(saved);
       if (!checked.ok) throw new Error("That content cannot be saved.");
       await context.data.saveDocumentContent(documentId, checked.document);
+      context.onUndo?.(async () => {
+        await context.data.saveDocumentContent(documentId, current);
+      });
       return { saved: true, words: countWords(documentToPlainText(saved)) };
     },
   }),
@@ -239,7 +246,7 @@ export const DOCUMENT_TOOLS = [
       return `Change the document ${quoted(document.title)}: ${parts.join(", ")}`;
     },
     async run({ id: documentId, ...change }, context) {
-      await findDocument(context, documentId);
+      const before = await findDocument(context, documentId);
       if (change.folderId) await findFolder(context, change.folderId);
       if (change.title !== undefined) {
         await context.data.renameDocument(documentId, change.title.trim());
@@ -251,6 +258,16 @@ export const DOCUMENT_TOOLS = [
               favorite: change.favourite,
             })
           : await findDocument(context, documentId);
+      context.onUndo?.(async () => {
+        if (change.title !== undefined) {
+          await context.data.renameDocument(documentId, before.title);
+        }
+        await context.data.organizeDocument(documentId, {
+          folderId: change.folderId === undefined ? undefined : before.folderId,
+          favorite:
+            change.favourite === undefined ? undefined : before.favorite,
+        });
+      });
       return {
         saved: true,
         title: saved.title,
@@ -270,6 +287,9 @@ export const DOCUMENT_TOOLS = [
     async run({ id: documentId }, context) {
       const document = await findDocument(context, documentId);
       await context.data.trashDocument(documentId);
+      context.onUndo?.(async () => {
+        await context.data.restoreDocument(documentId);
+      });
       return { trashed: true, title: document.title };
     },
   }),
@@ -285,6 +305,7 @@ export const DOCUMENT_TOOLS = [
     async run({ id: documentId }, context) {
       await findTrashedDocument(context, documentId);
       const restored = await context.data.restoreDocument(documentId);
+      context.onUndo?.(() => context.data.trashDocument(documentId));
       return { restored: true, title: restored.title };
     },
   }),
@@ -304,6 +325,7 @@ export const DOCUMENT_TOOLS = [
         workspaceId: context.workspaceId,
         name: checked.value,
       });
+      context.onUndo?.(() => context.data.deleteFolder(created.id));
       return { added: true, id: created.id, name: created.name };
     },
   }),
@@ -317,10 +339,13 @@ export const DOCUMENT_TOOLS = [
     summary: async ({ id: folderId, name }, context) =>
       `Rename the folder ${quoted((await findFolder(context, folderId)).name)} to ${quoted(name)}`,
     async run({ id: folderId, name }, context) {
-      await findFolder(context, folderId);
+      const folder = await findFolder(context, folderId);
       const checked = validateFolderName(name);
       if (!checked.ok) throw new Error(checked.message);
       const saved = await context.data.renameFolder(folderId, checked.value);
+      context.onUndo?.(async () => {
+        await context.data.renameFolder(folderId, folder.name);
+      });
       return { saved: true, name: saved.name };
     },
   }),
@@ -344,7 +369,27 @@ export const DOCUMENT_TOOLS = [
     },
     async run({ id: folderId }, context) {
       const folder = await findFolder(context, folderId);
+      const filed = (await context.data.listDocuments(context.workspaceId))
+        .filter((document) => document.folderId === folderId)
+        .map((document) => document.id);
       await context.data.deleteFolder(folderId);
+      context.onUndo?.(async () => {
+        await context.data.createFolder({
+          id: folder.id,
+          workspaceId: context.workspaceId,
+          name: folder.name,
+        });
+        const remaining = new Set(
+          (await context.data.listDocuments(context.workspaceId)).map(
+            (document) => document.id,
+          ),
+        );
+        for (const documentId of filed) {
+          if (remaining.has(documentId)) {
+            await context.data.organizeDocument(documentId, { folderId });
+          }
+        }
+      });
       return { deleted: true, name: folder.name };
     },
   }),

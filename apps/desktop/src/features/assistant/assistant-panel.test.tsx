@@ -1,4 +1,9 @@
-import type { AssistantEngine, AssistantMessage } from "@atlas/core";
+import {
+  type AssistantChange,
+  type AssistantEngine,
+  type AssistantMessage,
+  toLocalDate,
+} from "@atlas/core";
 import {
   act,
   fireEvent,
@@ -6,14 +11,20 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { createFakeData, fakeAssistantAccess, renderApp } from "@/test/fakes";
+import { expect, test, vi } from "vitest";
+import {
+  createFakeData,
+  fakeAssistantAccess,
+  renderApp,
+  taskNamed,
+} from "@/test/fakes";
 
 /** An engine whose reply the test hands over piece by piece. */
 function engineUnderControl() {
   let onText: (piece: string) => void = () => {};
   let confirm: (summary: string) => Promise<boolean> = async () => false;
   let onActivity: ((what: string) => void) | undefined;
+  let onChange: ((change: AssistantChange) => void) | undefined;
   const answers: boolean[] = [];
   let settle: { resolve: () => void; reject: (error: Error) => void };
   const asked: AssistantMessage[][] = [];
@@ -24,6 +35,7 @@ function engineUnderControl() {
         onText = handlers.onText;
         confirm = handlers.confirm;
         onActivity = handlers.onActivity;
+        onChange = handlers.onChange;
         settle = { resolve, reject };
       }),
   };
@@ -32,6 +44,8 @@ function engineUnderControl() {
     asked,
     say: (piece: string) => act(() => onText(piece)),
     doing: (what: string) => act(() => onActivity?.(what)),
+    /** Reports a change as made, as the engine does once one is allowed. */
+    made: (change: AssistantChange) => act(() => onChange?.(change)),
     /** Has the engine ask to make a change; the answers land in `answers`. */
     askToChange: (summary: string) =>
       act(() => {
@@ -344,4 +358,102 @@ test("a new conversation starts empty, but not in the middle of an answer", asyn
 
   expect(conversation(panel)).toEqual([]);
   expect(panel.getByRole("list", { name: "Suggestions" })).toBeDefined();
+});
+
+test("a change made is listed under the question, and can be undone once", async () => {
+  const { engine, asked, made, say, finish } = engineUnderControl();
+  renderApp(createFakeData(), engine);
+  const panel = await openAssistant();
+  ask(panel, "Add a task to buy stamps");
+  const undo = vi.fn(async () => {});
+
+  await made({ summary: "Add the task “Buy stamps”", undo });
+  say("Added.");
+  await finish();
+
+  expect(conversation(panel)).toEqual([
+    "You: Add a task to buy stamps",
+    "Changed: Add the task “Buy stamps”Undo",
+    "ATLAS: Added.",
+  ]);
+
+  fireEvent.click(
+    panel.getByRole("button", { name: "Undo: Add the task “Buy stamps”" }),
+  );
+  await waitFor(() =>
+    expect(conversation(panel)[1]).toBe(
+      "Undone: Add the task “Buy stamps”Undone",
+    ),
+  );
+  expect(undo).toHaveBeenCalledTimes(1);
+
+  // The assistant hears of it with the next question, and only once.
+  ask(panel, "Thanks");
+  expect(asked[1]?.at(-1)).toMatchObject({
+    text: "Thanks",
+    note: "Since their last message, the person undid: Add the task “Buy stamps”.",
+  });
+});
+
+test("a change that cannot be undone says why and stays", async () => {
+  const { engine, made, finish } = engineUnderControl();
+  renderApp(createFakeData(), engine);
+  const panel = await openAssistant();
+  ask(panel, "Delete the event");
+
+  await made({
+    summary: "Delete the event “Dentist”",
+    undo: async () => {
+      throw new Error("There is no timetable with that id.");
+    },
+  });
+  await finish();
+  fireEvent.click(
+    panel.getByRole("button", { name: "Undo: Delete the event “Dentist”" }),
+  );
+
+  expect((await panel.findByRole("alert")).textContent).toBe(
+    "Could not undo that: There is no timetable with that id.",
+  );
+  expect(
+    panel.getByRole("button", { name: "Undo: Delete the event “Dentist”" }),
+  ).toBeDefined();
+});
+
+test("nothing is undone while an answer is on its way", async () => {
+  const { engine, made, finish } = engineUnderControl();
+  renderApp(createFakeData(), engine);
+  const panel = await openAssistant();
+  ask(panel, "Add two tasks");
+
+  await made({ summary: "Add the task “One”", undo: async () => {} });
+
+  expect(
+    (
+      panel.getByRole("button", {
+        name: "Undo: Add the task “One”",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  await finish();
+});
+
+test("the screens behind show a change as soon as it is made", async () => {
+  const data = createFakeData();
+  const { engine, made, finish } = engineUnderControl();
+  renderApp(data, engine);
+  const panel = await openAssistant();
+  ask(panel, "Remind me to pay rent today");
+
+  await data.createTask({
+    ...taskNamed("Pay rent", { dueDate: toLocalDate(new Date()) }),
+    workspaceId: "workspace-1",
+  });
+  await made({ summary: "Add the task “Pay rent”" });
+  await finish();
+
+  expect(await screen.findByText("Pay rent")).toBeDefined();
+  expect(
+    panel.queryByRole("button", { name: "Undo: Add the task “Pay rent”" }),
+  ).toBeNull();
 });

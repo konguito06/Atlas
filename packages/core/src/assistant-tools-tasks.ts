@@ -4,12 +4,15 @@ import {
   color,
   count,
   date,
+  examDraftOf,
   findExam,
   findProject,
   findTask,
   id,
   quoted,
+  recreateTask,
   type ToolContext,
+  taskDraftOf,
   time,
   tool,
 } from "./assistant-tool";
@@ -28,6 +31,33 @@ import {
 } from "./tasks";
 
 // Tools that add, change and delete tasks, subtasks, projects and exams.
+
+/** Task ids grouped by what they point at: their project, or their exam. */
+async function linkedTaskIds(
+  context: ToolContext,
+  key: (task: Task) => string | null,
+): Promise<Map<string, string[]>> {
+  const groups = new Map<string, string[]>();
+  for (const task of await context.data.listTasks(context.workspaceId)) {
+    const target = key(task);
+    if (target) groups.set(target, [...(groups.get(target) ?? []), task.id]);
+  }
+  return groups;
+}
+
+/** Points tasks back at what they pointed at, skipping any deleted since. */
+async function relink(
+  context: ToolContext,
+  taskIds: string[] = [],
+  link: Partial<Pick<TaskDraft, "projectId" | "examId">>,
+): Promise<void> {
+  const remaining = new Set(
+    (await context.data.listTasks(context.workspaceId)).map((task) => task.id),
+  );
+  for (const taskId of taskIds) {
+    if (remaining.has(taskId)) await context.data.updateTask(taskId, link);
+  }
+}
 
 /** Checks that `parentId` can hold `task` as a subtask. Subtasks do not nest. */
 async function checkParent(
@@ -153,6 +183,7 @@ export const TASK_TOOLS = [
         workspaceId: context.workspaceId,
         ...draft.value,
       });
+      context.onUndo?.(() => context.data.deleteTask(created.id));
       return { added: true, id: created.id, title: created.title };
     },
   }),
@@ -166,9 +197,12 @@ export const TASK_TOOLS = [
     summary: async ({ id: taskId, done }, context) =>
       `Mark ${quoted((await findTask(context, taskId)).title)} as ${done ? "done" : "not done"}`,
     async run({ id: taskId, done }, context) {
-      await findTask(context, taskId);
+      const task = await findTask(context, taskId);
       const saved = await context.data.updateTask(taskId, {
         status: done ? "done" : "todo",
+      });
+      context.onUndo?.(async () => {
+        await context.data.updateTask(taskId, { status: task.status });
       });
       return { saved: true, title: saved.title, status: saved.status };
     },
@@ -248,6 +282,12 @@ export const TASK_TOOLS = [
         parentId: pick("parentId"),
       });
       if (!draft.ok) throw new Error(draft.message);
+      context.onUndo?.(async () => {
+        await context.data.updateTask(taskId, {
+          ...taskDraftOf(task),
+          status: task.status,
+        });
+      });
       const saved = await context.data.updateTask(taskId, {
         ...draft.value,
         ...(status ? { status } : {}),
@@ -276,11 +316,18 @@ export const TASK_TOOLS = [
       ).filter((other) => other.parentId === task.id).length;
       return `Delete the ${task.parentId ? "subtask" : "task"} ${quoted(task.title)}${
         subtasks ? ` and its ${count(subtasks, "subtask")}` : ""
-      }. This can't be undone.`;
+      }.`;
     },
     async run({ id: taskId }, context) {
       const task = await findTask(context, taskId);
+      const subtasks = (
+        await context.data.listTasks(context.workspaceId)
+      ).filter((other) => other.parentId === task.id);
       await context.data.deleteTask(taskId);
+      context.onUndo?.(async () => {
+        await recreateTask(context, task);
+        for (const subtask of subtasks) await recreateTask(context, subtask);
+      });
       return { deleted: true, title: task.title };
     },
   }),
@@ -303,6 +350,7 @@ export const TASK_TOOLS = [
         workspaceId: context.workspaceId,
         ...draft.value,
       });
+      context.onUndo?.(() => context.data.deleteProject(created.id));
       return { added: true, id: created.id, name: created.name };
     },
   }),
@@ -335,6 +383,12 @@ export const TASK_TOOLS = [
       });
       if (!draft.ok) throw new Error(draft.message);
       const saved = await context.data.updateProject(projectId, draft.value);
+      context.onUndo?.(async () => {
+        await context.data.updateProject(projectId, {
+          name: project.name,
+          color: project.color,
+        });
+      });
       return { saved: true, name: saved.name, color: saved.color };
     },
   }),
@@ -358,7 +412,19 @@ export const TASK_TOOLS = [
     },
     async run({ id: projectId }, context) {
       const project = await findProject(context, projectId);
+      const linked = await linkedTaskIds(context, (task) => task.projectId);
       await context.data.deleteProject(projectId);
+      context.onUndo?.(async () => {
+        await context.data.createProject({
+          id: project.id,
+          workspaceId: context.workspaceId,
+          name: project.name,
+          color: project.color,
+        });
+        await relink(context, linked.get(project.id), {
+          projectId: project.id,
+        });
+      });
       return { deleted: true, name: project.name };
     },
   }),
@@ -391,6 +457,7 @@ export const TASK_TOOLS = [
         workspaceId: context.workspaceId,
         ...draft.value,
       });
+      context.onUndo?.(() => context.data.deleteExam(created.id));
       return { added: true, id: created.id, subject: created.subject };
     },
   }),
@@ -439,6 +506,9 @@ export const TASK_TOOLS = [
       });
       if (!draft.ok) throw new Error(draft.message);
       const saved = await context.data.updateExam(examId, draft.value);
+      context.onUndo?.(async () => {
+        await context.data.updateExam(examId, examDraftOf(exam));
+      });
       return {
         saved: true,
         subject: saved.subject,
@@ -461,11 +531,20 @@ export const TASK_TOOLS = [
       ).length;
       return `Delete the exam ${quoted(exam.subject)} on ${formatLocalDate(exam.date, context.today)}${
         tasks ? `; its ${count(tasks, "linked task")} will be kept` : ""
-      }. This can't be undone.`;
+      }.`;
     },
     async run({ id: examId }, context) {
       const exam = await findExam(context, examId);
+      const linked = await linkedTaskIds(context, (task) => task.examId);
       await context.data.deleteExam(examId);
+      context.onUndo?.(async () => {
+        await context.data.createExam({
+          id: exam.id,
+          workspaceId: context.workspaceId,
+          ...examDraftOf(exam),
+        });
+        await relink(context, linked.get(exam.id), { examId: exam.id });
+      });
       return { deleted: true, subject: exam.subject };
     },
   }),

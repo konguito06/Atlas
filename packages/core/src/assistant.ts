@@ -10,6 +10,19 @@ export interface AssistantMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /**
+   * Not shown. Tells the assistant what happened outside the conversation,
+   * such as a change the person undid since their last message.
+   */
+  note?: string;
+}
+
+/** A change the assistant made, after the person allowed it. */
+export interface AssistantChange {
+  /** What was changed, in the words the person allowed. */
+  summary: string;
+  /** Puts things back as they were. Absent if the change cannot be undone. */
+  undo?: () => Promise<void>;
 }
 
 /**
@@ -36,6 +49,8 @@ export interface AssistantReplyHandlers {
   confirm: (summary: string) => Promise<boolean>;
   /** Told what the engine is doing while it works: "Looking at your tasks". */
   onActivity?: (what: string) => void;
+  /** Told about each change once it has been made. */
+  onChange?: (change: AssistantChange) => void;
 }
 
 /** Whatever produces the assistant's answers. */

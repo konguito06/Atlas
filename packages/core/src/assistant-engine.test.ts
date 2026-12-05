@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createMemoryDatabase } from "../test-support/node-sqlite";
+import type { AssistantChange } from "./assistant";
 import {
   type ChatMessage,
   type ChatModel,
@@ -255,6 +256,74 @@ describe("changes", () => {
       added: true,
       title: "Buy stamps",
     });
+  });
+
+  test("reports each change once made, with a way to undo it", async () => {
+    const script = scriptedModel([addTask, { text: "Added." }]);
+    const changes: AssistantChange[] = [];
+
+    await createAssistantEngine({
+      model: script.model,
+      data,
+      workspaceId,
+      now: () => NOW,
+    }).reply([{ id: "1", role: "user", text: "Add it" }], {
+      onText: () => {},
+      confirm: async () => true,
+      onChange: (change) => changes.push(change),
+    });
+
+    expect(changes.map((change) => change.summary)).toEqual([
+      "Add the task “Buy stamps”, due Tomorrow",
+    ]);
+    await changes[0]?.undo?.();
+    expect(await data.listTasks(workspaceId)).toEqual([]);
+  });
+
+  test("a refused change is not reported as made", async () => {
+    const script = scriptedModel([addTask, { text: "Left." }]);
+    const onChange = vi.fn();
+
+    await createAssistantEngine({
+      model: script.model,
+      data,
+      workspaceId,
+      now: () => NOW,
+    }).reply([{ id: "1", role: "user", text: "Add it" }], {
+      onText: () => {},
+      confirm: async () => false,
+      onChange,
+    });
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test("tells the model what the person undid, without showing it", async () => {
+    const script = scriptedModel([{ text: "Noted." }]);
+
+    await createAssistantEngine({
+      model: script.model,
+      data,
+      workspaceId,
+      now: () => NOW,
+    }).reply(
+      [
+        {
+          id: "1",
+          role: "user",
+          text: "Thanks",
+          note: "Since their last message, the person undid: Add the task “Buy stamps”.",
+        },
+      ],
+      { onText: () => {}, confirm: async () => true },
+    );
+
+    expect(script.requests[0]?.messages).toEqual([
+      {
+        role: "user",
+        text: "Thanks\n\n(Since their last message, the person undid: Add the task “Buy stamps”.)",
+      },
+    ]);
   });
 
   test("changes nothing when refused, and tells the model so", async () => {
