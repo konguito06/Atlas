@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  type AssistantTool,
-  date,
-  type ToolContext,
-  tool,
-} from "./assistant-tool";
+import { type AssistantTool, date, loadSchedule, tool } from "./assistant-tool";
 import { BRIEFING_TOOLS } from "./assistant-tools-briefing";
 import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
 import { PLANNING_TOOLS } from "./assistant-tools-planning";
@@ -17,7 +12,6 @@ import {
   formatLocalDate,
 } from "./dates";
 import { describeRepeat } from "./recurrence";
-import { scheduleDays } from "./schedule";
 import { buildSearchEntries, searchEntries } from "./search";
 import { minutesToTime, weekdayName } from "./timetables";
 
@@ -27,32 +21,12 @@ export type { AssistantTool, ToolContext } from "./assistant-tool";
 // are here, the ones that change things are in assistant-tools-*.ts by area.
 // See assistant-tool.ts for the rules every tool follows.
 
-async function loadSchedule(
-  { data, workspaceId, today }: ToolContext,
-  dates: string[],
-) {
-  const timetables = await data.listTimetables(workspaceId);
-  const [entries, events, exams, tasks] = await Promise.all([
-    Promise.all(
-      timetables.map((timetable) => data.listTimetableEntries(timetable.id)),
-    ),
-    data.listEvents(workspaceId),
-    data.listExams(workspaceId),
-    data.listTasks(workspaceId),
-  ]);
-  return scheduleDays(
-    dates,
-    { timetables, entries: entries.flat(), events, exams, tasks },
-    today,
-  );
-}
-
 const READ_TOOLS = [
   tool({
     name: "get_schedule",
     doing: "Looking at your schedule",
     description:
-      "What is on between two dates (at most 14 days): timetable classes, events, exams and tasks due, day by day. Use it for questions about a day or a week.",
+      "What is on between two dates (at most 14 days): timetable classes, events, exams, tasks due and events from the person's outside calendars (Google, iCloud; read-only), day by day. Use it for questions about a day or a week.",
     input: z.object({ from: date, to: date }),
     async run({ from, to }, context) {
       const length = Math.min(Math.max(daysBetween(from, to), 0), 13) + 1;
@@ -62,8 +36,18 @@ const READ_TOOLS = [
         date: day.date,
         weekday: formatLocalDate(day.date, context.today).split(" ")[0],
         timed: day.timed.map((item) => ({
-          kind: item.kind === "entry" ? "timetable class" : "event",
-          id: item.kind === "entry" ? item.entry.id : item.event.id,
+          kind:
+            item.kind === "entry"
+              ? "timetable class"
+              : item.kind === "outside"
+                ? `from the calendar ${item.calendarName} (read-only)`
+                : "event",
+          id:
+            item.kind === "entry"
+              ? item.entry.id
+              : item.kind === "event"
+                ? item.event.id
+                : undefined,
           repeats:
             item.kind === "event" && item.event.repeat ? true : undefined,
           forTaskId: item.kind === "event" ? item.event.taskId : undefined,
@@ -74,14 +58,22 @@ const READ_TOOLS = [
           location: item.location || undefined,
         })),
         allDay: day.allDay.map((item) => ({
-          kind: item.kind === "task" ? "task due" : item.kind,
-          id: item.id,
+          kind:
+            item.kind === "task"
+              ? "task due"
+              : item.kind === "outside"
+                ? `from the calendar ${item.calendarName} (read-only)`
+                : item.kind,
+          id: item.kind === "outside" ? undefined : item.id,
           repeats:
             item.kind === "event" && item.event.repeat ? true : undefined,
           forTaskId: item.kind === "event" ? item.event.taskId : undefined,
           forExamId: item.kind === "event" ? item.event.examId : undefined,
           title: item.title,
-          time: item.kind === "event" ? undefined : (item.time ?? undefined),
+          time:
+            item.kind === "exam" || item.kind === "task"
+              ? (item.time ?? undefined)
+              : undefined,
         })),
       }));
     },

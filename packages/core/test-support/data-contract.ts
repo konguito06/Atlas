@@ -569,6 +569,79 @@ export function describeAtlasData(
       });
     });
 
+    describe("outside calendars", () => {
+      test("are added, read, renamed and removed, keeping what was last read", async () => {
+        const id = randomUUID();
+        const added = await data.createCalendarFeed({
+          id,
+          workspaceId,
+          name: "Uni",
+          url: "https://example.com/uni.ics",
+          color: "green",
+        });
+        expect(added).toMatchObject({
+          id,
+          name: "Uni",
+          url: "https://example.com/uni.ics",
+          color: "green",
+          events: [],
+          syncedAt: null,
+          error: null,
+        });
+
+        const events = [
+          {
+            id: "a:2030-01-02:540",
+            title: "Lecture",
+            date: "2030-01-02",
+            startMinute: 540,
+            endMinute: 600,
+            location: "Room 1",
+          },
+          {
+            id: "b:2030-01-03",
+            title: "Holiday",
+            date: "2030-01-03",
+            startMinute: null,
+            endMinute: null,
+            location: "",
+          },
+        ];
+        await data.recordCalendarSync(id, {
+          syncedAt: "2030-01-01T10:00:00.000Z",
+          events,
+        });
+        const failed = await data.recordCalendarSync(id, {
+          syncedAt: "2030-01-01T10:30:00.000Z",
+          error: "The calendar could not be reached.",
+        });
+        expect(failed).toMatchObject({
+          events,
+          syncedAt: "2030-01-01T10:30:00.000Z",
+          error: "The calendar could not be reached.",
+        });
+        expect(
+          (
+            await data.recordCalendarSync(id, {
+              syncedAt: "2030-01-01T11:00:00.000Z",
+              events: [],
+            })
+          ).error,
+        ).toBeNull();
+
+        expect(
+          await data.updateCalendarFeed(id, { name: "University" }),
+        ).toMatchObject({ name: "University", color: "green" });
+        expect(
+          (await data.listCalendarFeeds(workspaceId)).map((feed) => feed.id),
+        ).toContain(id);
+        await data.deleteCalendarFeed(id);
+        expect(
+          (await data.listCalendarFeeds(workspaceId)).map((feed) => feed.id),
+        ).not.toContain(id);
+      });
+    });
+
     describe("reminders", () => {
       test("are kept on events, tasks and exams, and an update without one keeps it", async () => {
         const eventId = randomUUID();

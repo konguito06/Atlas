@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { geminiAccess } from "./lib/assistant-access";
+import { nativeCalendarAccess } from "./lib/calendar-access";
 import { openAtlasData } from "./lib/database";
 import { nativeFileAccess } from "./lib/file-access";
 import { nativeNotifications } from "./lib/notification-access";
@@ -22,6 +23,7 @@ openAtlasData().then(
           assistant={geminiAccess}
           files={nativeFileAccess}
           notifications={nativeNotifications}
+          calendars={nativeCalendarAccess}
         />
       </StrictMode>,
     );

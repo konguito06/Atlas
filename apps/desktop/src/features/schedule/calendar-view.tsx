@@ -9,6 +9,7 @@ import {
   stepDate,
   toLocalDate,
   useAllTimetableEntries,
+  useCalendarFeeds,
   useEvents,
   useExams,
   useTasks,
@@ -73,6 +74,7 @@ export function CalendarView({
   const events = useEvents(data, workspaceId);
   const exams = useExams(data, workspaceId);
   const tasks = useTasks(data, workspaceId);
+  const calendars = useCalendarFeeds(data, workspaceId);
   const moving = useMoveEvent(data, workspaceId);
   const error =
     timetables.error ??
@@ -91,6 +93,7 @@ export function CalendarView({
       events: events.data ?? [],
       exams: exams.data ?? [],
       tasks: tasks.data ?? [],
+      calendars: calendars.data ?? [],
     },
     today,
   );

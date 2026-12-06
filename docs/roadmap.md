@@ -49,7 +49,7 @@ Today ATLAS stores plans and answers questions; it does not yet plan with you or
 6. **Plan my day.** Done: Plan my day in the Plan area asks the assistant, which finds the free time (`find_free_time`) and proposes a whole plan of blocks for open tasks and coming exams (`plan_time_blocks`), shown in full, placed only on approval and undone as one. The same tools make week plans and study plans for an exam, and update_event and delete_event replan when the day changes.
 7. **Briefings.** Done: Home's briefing button asks Atlas for today's briefing until 15:00 and for an evening review after, which looks back with `review_day` and offers to move what was left with one `move_tasks` change. Written on request; a briefing waiting each morning would need the app to run in the background (step 4's menu-bar mode).
 8. **Capture from anywhere.** Done (decision 0010): Control-Option-Space brings ATLAS forward with quick capture, which reads a line such as "dentist next Tuesday 3pm" on the device into a task or an event, shows what it read, and adds it. Still to come with the menu-bar mode: capture with the window closed.
-9. **Outside calendars.** Apple and Google calendars, read-only first, through macOS.
+9. **Outside calendars.** Done (decision 0011): Google, iCloud or any calendar's iCal link, added in Settings, downloaded every 30 minutes and shown read-only in Schedule, on Home and to the assistant, which plans around them. Still to come: adding events to them, which needs each provider's sign-in.
 10. **Beyond study and work.** Habits and routines, goals, a daily journal the assistant can read; health, money or shopping only if they earn their place.
 11. **Looking back.** A weekly review and time spent per project or subject, fed back into planning.
 

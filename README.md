@@ -175,8 +175,11 @@ The calendar has **day**, **week** and **month** views and shows, together:
 
 - your weekly **timetable** classes (not in the month view, on purpose),
 - **events**,
-- **exams**, and
-- **task due dates**.
+- **exams**,
+- **task due dates**, and
+- **your outside calendars** (Google, iCloud), in each calendar's colour with a dashed edge.
+
+**Outside calendars** are added in Settings by their iCal link and are read-only: shown in Plan, the calendar and Home's schedule, read by the assistant (which plans around them), but changed only in their own app. They are downloaded when ATLAS opens, every 30 minutes while it is open, and on **Refresh now**; ATLAS keeps their dates from 60 days ago to a year ahead. It reads times in any time zone, all-day and multi-day events, repeats, and dates that were cancelled or moved. They have no reminders or document links in ATLAS.
 
 Only events are edited from the calendar; timetable classes, exams and tasks are shown and changed where they live. Add an event with the button or by clicking an hour, and drag it to move it or its bottom edge to resize it (see Plan). An event has a title, a date, a start and end time or **all day**, an optional place, notes, a colour, how it repeats, and its documents.
 
@@ -258,6 +261,7 @@ Voice input is not available yet; its button is in place and switched off.
 
 - **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Navy": deep navy), both with red kept for emphasis.
 - **Sidebar:** expanded or compact.
+- **Calendars:** add an outside calendar by name, colour and iCal link (in Google Calendar: Settings, the calendar, "Secret address in iCal format"; in iCloud: share it as a public calendar and copy the link), see how many dates were read and when, or why the last download failed, refresh them all, or remove one. The link is private (anyone with it can read the calendar), so it is typed into a hidden field and kept only on this Mac.
 - **Reminders:** allow notifications, and the reminder new events and exams start with.
 - **Assistant:** save or remove your Gemini API key, with what is sent to Google explained. The key can never be shown again once saved.
 
@@ -300,7 +304,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
 
-- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, and a record of the reminders already sent.
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
 - `files/`: the copies of imported files, under names ATLAS chooses.
 
 There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
@@ -379,6 +383,7 @@ apps/
     src-tauri/             native code
       src/assistant.rs     keychain and Gemini requests
       src/capture.rs       the global quick capture shortcut
+      src/calendars.rs     downloads outside calendars' iCal links
       src/files.rs         file chooser, stored copies, opening files
   mobile/                  @atlas/mobile: Expo SDK 58, Expo Router, NativeWind (an empty shell)
 packages/
@@ -433,5 +438,6 @@ docs/
 | [0008](docs/decisions/0008-reminders-while-the-app-is-open.md)                        | Reminders, sent by the app while it is open                                  |
 | [0009](docs/decisions/0009-gemini-instead-of-openai.md)                               | The assistant on Google Gemini's free tier instead of OpenAI                 |
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
+| [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: outside calendars (Apple and Google), then life beyond study and work.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: life beyond study and work (habits, health, money), then looking back.

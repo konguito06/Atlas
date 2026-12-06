@@ -46,7 +46,9 @@ export function MonthGrid({
 
       {days.map((day) => {
         const name = describeView("day", day.date);
-        const events = day.timed.filter((item) => item.kind === "event");
+        const events = day.timed.filter(
+          (item) => item.kind === "event" || item.kind === "outside",
+        );
         const count = events.length + day.allDay.length;
         // Whole-day things first, then the day's events by time.
         const lines = [
@@ -83,6 +85,21 @@ export function MonthGrid({
                   item ? (
                     <li key={`${item.kind}-${item.id}`} className="min-w-0">
                       <DayChip item={item} onOpenEvent={onOpenEvent} />
+                    </li>
+                  ) : timed?.kind === "outside" ? (
+                    <li key={`outside-${timed.id}`} className="min-w-0">
+                      <span
+                        title={`From the calendar “${timed.calendarName}”`}
+                        className={cn(
+                          "block w-full truncate rounded border border-dashed px-1.5 py-0.5 text-xs",
+                          ENTRY_COLORS[timed.color].block,
+                        )}
+                      >
+                        <span className="tabular-nums opacity-75">
+                          {minutesToTime(timed.startMinute)}
+                        </span>{" "}
+                        <span className="font-medium">{timed.title}</span>
+                      </span>
                     </li>
                   ) : (
                     timed?.kind === "event" && (

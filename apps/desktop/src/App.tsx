@@ -1,6 +1,7 @@
 import type {
   AssistantAccess,
   AtlasData,
+  CalendarAccess,
   FileAccess,
   NotificationAccess,
 } from "@atlas/core";
@@ -16,6 +17,8 @@ interface AppProps {
   files?: FileAccess;
   /** Notifications for reminders. Leave out for an app without them. */
   notifications?: NotificationAccess;
+  /** Downloads outside calendars. Leave out for an app without them. */
+  calendars?: CalendarAccess;
   /** Tests pass their own, with retries off. */
   queryClient?: QueryClient;
 }
@@ -25,6 +28,7 @@ export function App({
   assistant,
   files,
   notifications,
+  calendars,
   queryClient,
 }: AppProps) {
   const [ownQueryClient] = useState(
@@ -38,6 +42,7 @@ export function App({
         assistant={assistant}
         files={files}
         notifications={notifications}
+        calendars={calendars}
       />
     </QueryClientProvider>
   );

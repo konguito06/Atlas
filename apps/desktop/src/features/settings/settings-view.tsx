@@ -1,4 +1,9 @@
-import type { AssistantConnection, NotificationAccess } from "@atlas/core";
+import type {
+  AssistantConnection,
+  AtlasData,
+  CalendarAccess,
+  NotificationAccess,
+} from "@atlas/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -9,6 +14,7 @@ import { ReminderSelect } from "@/features/schedule/reminder-field";
 import type { SidebarMode } from "@/features/workspace/sidebar";
 import type { Appearance } from "@/lib/appearance";
 import { useReminderDefault } from "@/lib/reminder-defaults";
+import { CalendarSettings } from "./calendar-settings";
 
 interface SettingsViewProps {
   appearance: Appearance;
@@ -18,6 +24,10 @@ interface SettingsViewProps {
   assistant: AssistantConnection;
   /** Notifications on this device; left out where there are none. */
   notifications?: NotificationAccess;
+  data: AtlasData;
+  workspaceId: string;
+  /** Downloads outside calendars; left out where there are none. */
+  calendars?: CalendarAccess;
 }
 
 /** How ATLAS looks on this Mac. Every change applies at once. */
@@ -28,6 +38,9 @@ export function SettingsView({
   onSidebarChange,
   assistant,
   notifications,
+  data,
+  workspaceId,
+  calendars,
 }: SettingsViewProps) {
   return (
     <section className="mx-auto w-full max-w-3xl px-12 pt-14 pb-16">
@@ -69,6 +82,14 @@ export function SettingsView({
       <p className="mt-4 text-xs text-muted-foreground">
         These settings are kept on this Mac.
       </p>
+
+      {calendars && (
+        <CalendarSettings
+          data={data}
+          workspaceId={workspaceId}
+          access={calendars}
+        />
+      )}
 
       {notifications && <ReminderSettings notifications={notifications} />}
 

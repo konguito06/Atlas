@@ -1333,3 +1333,51 @@ describe("briefings", () => {
     ]);
   });
 });
+
+test("the assistant sees outside calendars, and plans around them", async () => {
+  await data.createCalendarFeed({
+    id: "g",
+    workspaceId,
+    name: "Google",
+    url: "https://example.com/g.ics",
+    color: "rose",
+  });
+  await data.recordCalendarSync("g", {
+    syncedAt: "2026-11-13T10:00:00.000Z",
+    events: [
+      {
+        id: "a",
+        title: "Dentist",
+        date: "2026-11-15",
+        startMinute: 600,
+        endMinute: 660,
+        location: "Clinic",
+      },
+    ],
+  });
+
+  const days = (await run("get_schedule", {
+    from: "2026-11-15",
+    to: "2026-11-15",
+  })) as Array<{ timed: unknown[] }>;
+  expect(days[0]?.timed).toEqual([
+    expect.objectContaining({
+      kind: "from the calendar Google (read-only)",
+      title: "Dentist",
+      start: "10:00",
+      end: "11:00",
+    }),
+  ]);
+  await expect(
+    summary("plan_time_blocks", {
+      blocks: [
+        {
+          date: "2026-11-15",
+          startTime: "10:30",
+          endTime: "11:30",
+          title: "Read",
+        },
+      ],
+    }),
+  ).rejects.toThrow("overlaps “Dentist”");
+});

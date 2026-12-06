@@ -227,6 +227,19 @@ const MIGRATIONS: string[] = [
   ALTER TABLE events ADD COLUMN task_id TEXT REFERENCES tasks (id);
   ALTER TABLE events ADD COLUMN exam_id TEXT REFERENCES exams (id);
   `,
+  // Outside calendars: each iCal link, and what was last read from it.
+  `
+  CREATE TABLE calendar_feeds (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+    url TEXT NOT NULL CHECK (length(url) BETWEEN 1 AND 2000),
+    color TEXT NOT NULL,
+    events TEXT NOT NULL DEFAULT '[]',
+    synced_at TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

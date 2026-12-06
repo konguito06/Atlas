@@ -23,6 +23,7 @@ import {
   toLocalDate,
   upcomingEvents,
   useAllTimetableEntries,
+  useCalendarFeeds,
   useCreateDocument,
   useCreateTask,
   useDocuments,
@@ -120,6 +121,7 @@ export function TodayView({
   const projects = useProjects(data, workspaceId);
   const exams = useExams(data, workspaceId);
   const events = useEvents(data, workspaceId);
+  const calendars = useCalendarFeeds(data, workspaceId);
   const createTask = useCreateTask(data, workspaceId);
   const createDocument = useCreateDocument(data, workspaceId);
   const taskField = useRef<HTMLInputElement>(null);
@@ -153,15 +155,28 @@ export function TodayView({
       events: events.data ?? [],
       exams: exams.data ?? [],
       tasks: allTasks,
+      calendars: calendars.data ?? [],
     },
     today,
   );
   const hasNoTimetable = timetables.isSuccess && timetables.data.length === 0;
   const upcomingExams = splitExams(exams.data ?? [], today).upcoming;
   const nextEvents = upcomingEvents(events.data ?? [], today).slice(0, 4);
-  const eventsToday = (events.data ?? [])
-    .filter((event) => eventOccursOn(event, today))
-    .map((event) => occurrenceOn(event, today));
+  const eventsToday = [
+    ...(events.data ?? [])
+      .filter((event) => eventOccursOn(event, today))
+      .map((event) => occurrenceOn(event, today)),
+    // Outside calendars, as they were last read, in their own colour.
+    ...(calendars.data ?? []).flatMap((calendar) =>
+      calendar.events
+        .filter((each) => each.date === today)
+        .map((each) => ({
+          ...each,
+          id: `${calendar.id}:${each.id}`,
+          color: calendar.color,
+        })),
+    ),
+  ];
   const recentDocuments = documents.data?.slice(0, 4) ?? [];
   const activeProjects = projectProgress(projects.data ?? [], allTasks).slice(
     0,

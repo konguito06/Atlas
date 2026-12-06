@@ -38,6 +38,20 @@ export function DayChip({
       </button>
     );
   }
+  if (item.kind === "outside") {
+    // From an outside calendar: shown here, changed where it lives.
+    return (
+      <span
+        title={`From the calendar “${item.calendarName}”`}
+        className={cn(
+          "block w-full truncate rounded border border-dashed px-1.5 py-0.5 text-xs font-medium",
+          ENTRY_COLORS[item.color].block,
+        )}
+      >
+        {item.title}
+      </span>
+    );
+  }
   return (
     <span className="flex items-center gap-1.5 px-1.5 py-0.5 text-xs">
       <span

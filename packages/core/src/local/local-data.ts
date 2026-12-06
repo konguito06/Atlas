@@ -1,3 +1,4 @@
+import type { CalendarFeed, OutsideEvent } from "../calendars";
 import type { AtlasData, DocumentSummary, TrashedDocument } from "../data";
 import { toLocalDate } from "../dates";
 import {
@@ -129,6 +130,8 @@ const EXAM_COLUMNS =
   "id, subject, date, time, location, notes, reminder, created_at";
 const PROJECT_COLUMNS = "id, name, color";
 const TIMETABLE_COLUMNS = "id, name, days, start_hour, end_hour";
+const FEED_COLUMNS =
+  "id, name, url, color, events, synced_at, error, created_at";
 const ENTRY_COLUMNS =
   "id, timetable_id, title, day, start_minute, end_minute, location, color";
 
@@ -194,6 +197,30 @@ function toEvent(row: EventRow): CalendarEvent {
     ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     ...(row.task_id ? { taskId: row.task_id } : {}),
     ...(row.exam_id ? { examId: row.exam_id } : {}),
+    createdAt: row.created_at,
+  };
+}
+
+interface FeedRow {
+  id: string;
+  name: string;
+  url: string;
+  color: string;
+  events: string;
+  synced_at: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+function toFeed(row: FeedRow): CalendarFeed {
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    color: row.color as TimetableColor,
+    events: JSON.parse(row.events) as OutsideEvent[],
+    syncedAt: row.synced_at,
+    error: row.error,
     createdAt: row.created_at,
   };
 }
@@ -435,6 +462,73 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       return toDocument(
         await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async listCalendarFeeds() {
+      const rows = await db.select<FeedRow>(
+        `SELECT ${FEED_COLUMNS} FROM calendar_feeds ORDER BY created_at, rowid`,
+      );
+      return rows.map(toFeed);
+    },
+
+    async createCalendarFeed({ id, name, url, color }) {
+      const message = "Could not add the calendar.";
+      await write(
+        message,
+        "INSERT INTO calendar_feeds (id, name, url, color, created_at) VALUES (?, ?, ?, ?, ?)",
+        [id, name, url, color, now()],
+      );
+      return toFeed(
+        await one<FeedRow>(message, "calendar_feeds", FEED_COLUMNS, id),
+      );
+    },
+
+    async updateCalendarFeed(id, change) {
+      const message = "Could not save the calendar.";
+      const current = toFeed(
+        await one<FeedRow>(message, "calendar_feeds", FEED_COLUMNS, id),
+      );
+      await write(
+        message,
+        "UPDATE calendar_feeds SET name = ?, url = ?, color = ? WHERE id = ?",
+        [
+          change.name ?? current.name,
+          change.url ?? current.url,
+          change.color ?? current.color,
+          id,
+        ],
+      );
+      return toFeed(
+        await one<FeedRow>(message, "calendar_feeds", FEED_COLUMNS, id),
+      );
+    },
+
+    async recordCalendarSync(id, result) {
+      const message = "Could not save the calendar.";
+      if (result.events) {
+        await write(
+          message,
+          "UPDATE calendar_feeds SET events = ?, synced_at = ?, error = NULL WHERE id = ?",
+          [JSON.stringify(result.events), result.syncedAt, id],
+        );
+      } else {
+        await write(
+          message,
+          "UPDATE calendar_feeds SET synced_at = ?, error = ? WHERE id = ?",
+          [result.syncedAt, result.error, id],
+        );
+      }
+      return toFeed(
+        await one<FeedRow>(message, "calendar_feeds", FEED_COLUMNS, id),
+      );
+    },
+
+    async deleteCalendarFeed(id) {
+      await write(
+        "Could not remove the calendar.",
+        "DELETE FROM calendar_feeds WHERE id = ?",
+        [id],
       );
     },
 

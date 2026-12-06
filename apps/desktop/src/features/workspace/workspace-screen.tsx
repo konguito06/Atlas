@@ -1,6 +1,7 @@
 import {
   type AssistantAccess,
   type AtlasData,
+  type CalendarAccess,
   type FileAccess,
   groupTasks,
   type NotificationAccess,
@@ -8,6 +9,7 @@ import {
   useAssistantAccess,
   useAssistantConversation,
   useAutoTrash,
+  useCalendarSync,
   useReminders,
   useTasks,
   useTrashCleanup,
@@ -36,11 +38,13 @@ export function WorkspaceScreen({
   assistant,
   files,
   notifications,
+  calendars,
 }: {
   data: AtlasData;
   assistant?: AssistantAccess;
   files?: FileAccess;
   notifications?: NotificationAccess;
+  calendars?: CalendarAccess;
 }) {
   const workspaces = useWorkspaces(data);
 
@@ -66,6 +70,7 @@ export function WorkspaceScreen({
       assistant={assistant}
       files={files}
       notifications={notifications}
+      calendars={calendars}
       workspace={workspace}
     />
   );
@@ -76,12 +81,14 @@ function WorkspaceLayout({
   assistant,
   files,
   notifications,
+  calendars,
   workspace,
 }: {
   data: AtlasData;
   assistant?: AssistantAccess;
   files?: FileAccess;
   notifications?: NotificationAccess;
+  calendars?: CalendarAccess;
   workspace: Workspace;
 }) {
   // Where the app is, and how many moves it took to get there. The count
@@ -128,6 +135,7 @@ function WorkspaceLayout({
   useTrashCleanup(data, workspace.id, files);
   useAutoTrash(data, workspace.id);
   useReminders(data, workspace.id, notifications);
+  useCalendarSync(data, workspace.id, calendars);
   const tasks = useTasks(data, workspace.id);
   const today = toLocalDate(useNow());
   const due = groupTasks(tasks.data ?? [], today);
@@ -246,6 +254,9 @@ function WorkspaceLayout({
                 onSidebarChange={setSidebar}
                 assistant={connection}
                 notifications={notifications}
+                data={data}
+                workspaceId={workspace.id}
+                calendars={calendars}
               />
             )}
           </div>

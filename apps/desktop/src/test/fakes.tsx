@@ -2,7 +2,9 @@ import {
   type AssistantAccess,
   type AssistantEngine,
   type AtlasData,
+  type CalendarAccess,
   type CalendarEvent,
+  type CalendarFeed,
   createEmptyDocument,
   type DocumentLink,
   type DocumentSummary,
@@ -58,6 +60,7 @@ interface FakeSeed {
   projects?: Project[];
   timetables?: Timetable[];
   entries?: TimetableEntry[];
+  calendars?: CalendarFeed[];
   /** Operations that should reject, to exercise error states. */
   failing?: Array<
     | "list"
@@ -148,6 +151,7 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let projects = [...(seed.projects ?? [])];
   let timetables = [...(seed.timetables ?? [])];
   let entries = [...(seed.entries ?? [])];
+  let calendars = [...(seed.calendars ?? [])];
   const failing = seed.failing ?? [];
 
   return {
@@ -200,6 +204,42 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
         document.id === id ? saved : document,
       );
       return saved;
+    },
+    listCalendarFeeds: async () => calendars,
+    createCalendarFeed: async ({ workspaceId: _workspace, ...input }) => {
+      const feed: CalendarFeed = {
+        ...input,
+        events: [],
+        syncedAt: null,
+        error: null,
+        createdAt: new Date().toISOString(),
+      };
+      calendars = [...calendars, feed];
+      return feed;
+    },
+    updateCalendarFeed: async (id, change) => {
+      const current = calendars.find((feed) => feed.id === id);
+      if (!current) throw new Error("Could not save the calendar.");
+      const saved = { ...current, ...change };
+      calendars = calendars.map((feed) => (feed.id === id ? saved : feed));
+      return saved;
+    },
+    recordCalendarSync: async (id, result) => {
+      const current = calendars.find((feed) => feed.id === id);
+      if (!current) throw new Error("Could not save the calendar.");
+      const saved = result.events
+        ? {
+            ...current,
+            events: result.events,
+            syncedAt: result.syncedAt,
+            error: null,
+          }
+        : { ...current, syncedAt: result.syncedAt, error: result.error };
+      calendars = calendars.map((feed) => (feed.id === id ? saved : feed));
+      return saved;
+    },
+    deleteCalendarFeed: async (id) => {
+      calendars = calendars.filter((feed) => feed.id !== id);
     },
     listFolders: async () => folders,
     createFolder: async ({ id, name }) => {
@@ -614,6 +654,7 @@ export function renderApp(
   assistant: AssistantEngine | AssistantAccess = fakeAssistantAccess(),
   files: FileAccess = fakeFileAccess(),
   notifications?: NotificationAccess,
+  calendars?: CalendarAccess,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -626,7 +667,26 @@ export function renderApp(
       }
       files={files}
       notifications={notifications}
+      calendars={calendars}
       queryClient={queryClient}
     />,
   );
+}
+
+/** Calendar links that answer with the given iCal text, by link. */
+export function fakeCalendarAccess(
+  answers: Record<string, string | Error>,
+): CalendarAccess & { fetched: string[] } {
+  const fetched: string[] = [];
+  return {
+    fetched,
+    async fetch(url) {
+      fetched.push(url);
+      const answer = answers[url];
+      if (answer === undefined)
+        throw new Error("The calendar could not be reached.");
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  };
 }

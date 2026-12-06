@@ -5,6 +5,7 @@ import {
   findExam,
   findTask,
   id,
+  loadSchedule,
   minutesOf,
   reminderInput,
   type ToolContext,
@@ -12,7 +13,7 @@ import {
   tool,
 } from "./assistant-tool";
 import { addDays, daysBetween, formatLocalDate } from "./dates";
-import { freeGaps, scheduleDays } from "./schedule";
+import { freeGaps } from "./schedule";
 import type { TimetableColor } from "./timetables";
 import { minutesToTime } from "./timetables";
 
@@ -24,24 +25,6 @@ import { minutesToTime } from "./timetables";
 const DAY_START = "08:00";
 const DAY_END = "22:00";
 const MAX_DAYS = 14;
-
-async function loadDays(context: ToolContext, dates: string[]) {
-  const { data, workspaceId, today } = context;
-  const timetables = await data.listTimetables(workspaceId);
-  const [entries, events, exams, tasks] = await Promise.all([
-    Promise.all(
-      timetables.map((timetable) => data.listTimetableEntries(timetable.id)),
-    ),
-    data.listEvents(workspaceId),
-    data.listExams(workspaceId),
-    data.listTasks(workspaceId),
-  ]);
-  return scheduleDays(
-    dates,
-    { timetables, entries: entries.flat(), events, exams, tasks },
-    today,
-  );
-}
 
 /** Minutes after midnight now, if the context knows the time. */
 function minuteNow(context: ToolContext): number | undefined {
@@ -130,7 +113,7 @@ async function checkPlan(
   }
 
   const dates = [...new Set(checked.map((block) => block.date))].sort();
-  const days = await loadDays(context, dates);
+  const days = await loadSchedule(context, dates);
   const now = minuteNow(context);
   for (const [index, block] of checked.entries()) {
     const when = `${block.title} (${formatLocalDate(block.date, context.today)}, ${minutesToTime(block.startMinute)})`;
@@ -187,7 +170,7 @@ export const PLANNING_TOOLS = [
       const dates = Array.from({ length: length + 1 }, (_, index) =>
         addDays(from, index),
       );
-      const days = await loadDays(context, dates);
+      const days = await loadSchedule(context, dates);
       const now = minuteNow(context);
       return days
         .filter((day) => day.date >= context.today)

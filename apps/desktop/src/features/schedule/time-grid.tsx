@@ -340,10 +340,15 @@ export function TimeGrid({
                           {content}
                         </button>
                       ) : (
-                        // From the weekly timetable: shown here, changed there.
+                        // From the weekly timetable or an outside calendar:
+                        // shown here, changed where it lives.
                         <div
                           className={cn(block, "border-dashed")}
-                          title={`From the timetable “${item.timetableName}”`}
+                          title={
+                            item.kind === "entry"
+                              ? `From the timetable “${item.timetableName}”`
+                              : `From the calendar “${item.calendarName}”`
+                          }
                         >
                           {content}
                         </div>

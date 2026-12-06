@@ -5,6 +5,7 @@ import type { Exam, ExamDraft } from "./exams";
 import type { Folder } from "./library";
 import type { DocumentLink, LinkKind } from "./links";
 import { REPEAT_FREQUENCIES, type RepeatRule } from "./recurrence";
+import { scheduleDays } from "./schedule";
 import type { Project, Task, TaskDraft } from "./tasks";
 import {
   TIMETABLE_COLORS,
@@ -322,4 +323,29 @@ export async function recreateTask(
   if (task.status !== "todo") {
     await data.updateTask(task.id, { status: task.status });
   }
+}
+
+/**
+ * The schedule of some dates as the person sees it: timetables, events,
+ * exams, tasks due, and outside calendars as they were last read.
+ */
+export async function loadSchedule(
+  { data, workspaceId, today }: ToolContext,
+  dates: string[],
+) {
+  const timetables = await data.listTimetables(workspaceId);
+  const [entries, events, exams, tasks, calendars] = await Promise.all([
+    Promise.all(
+      timetables.map((timetable) => data.listTimetableEntries(timetable.id)),
+    ),
+    data.listEvents(workspaceId),
+    data.listExams(workspaceId),
+    data.listTasks(workspaceId),
+    data.listCalendarFeeds(workspaceId),
+  ]);
+  return scheduleDays(
+    dates,
+    { timetables, entries: entries.flat(), events, exams, tasks, calendars },
+    today,
+  );
 }

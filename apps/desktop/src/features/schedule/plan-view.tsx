@@ -18,6 +18,7 @@ import {
   tasksDueSoon,
   toLocalDate,
   useAllTimetableEntries,
+  useCalendarFeeds,
   useCreateEvent,
   useEvents,
   useExams,
@@ -75,6 +76,7 @@ export function PlanView({
   const events = useEvents(data, workspaceId);
   const exams = useExams(data, workspaceId);
   const tasks = useTasks(data, workspaceId);
+  const calendars = useCalendarFeeds(data, workspaceId);
   const projects = useProjects(data, workspaceId);
   const create = useCreateEvent(data, workspaceId);
   const updateTask = useUpdateTask(data, workspaceId);
@@ -95,6 +97,7 @@ export function PlanView({
     events: events.data ?? [],
     exams: exams.data ?? [],
     tasks: tasks.data ?? [],
+    calendars: calendars.data ?? [],
   };
   const [day] = scheduleDays([date], sources, today);
   const blocks = (day?.timed ?? []).flatMap((item) =>

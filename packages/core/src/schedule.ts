@@ -1,3 +1,4 @@
+import type { CalendarFeed, OutsideEvent } from "./calendars";
 import { addDays, DISPLAY_LOCALE, parseLocalDate, toLocalDate } from "./dates";
 import { type CalendarEvent, eventOccursOn, occurrenceOn } from "./events";
 import type { Exam } from "./exams";
@@ -12,7 +13,7 @@ import {
 
 // The schedule is not stored anywhere. It is worked out for the dates on
 // screen from what is stored: timetables (which repeat weekly), events,
-// exams and task due dates.
+// exams, task due dates, and what was read from outside calendars.
 
 export const SCHEDULE_VIEWS = ["day", "week", "month"] as const;
 export type ScheduleView = (typeof SCHEDULE_VIEWS)[number];
@@ -100,11 +101,20 @@ export type TimedItem = {
 } & (
   | { kind: "entry"; entry: TimetableEntry; timetableName: string }
   | { kind: "event"; event: CalendarEvent }
+  | { kind: "outside"; outside: OutsideEvent; calendarName: string }
 );
 
 /** Something that belongs to a day as a whole. */
 export type DayItem =
   | { kind: "event"; id: string; title: string; event: CalendarEvent }
+  | {
+      kind: "outside";
+      id: string;
+      title: string;
+      outside: OutsideEvent;
+      calendarName: string;
+      color: TimetableColor;
+    }
   | { kind: "exam"; id: string; title: string; time: string | null; exam: Exam }
   | {
       kind: "task";
@@ -130,6 +140,8 @@ export interface ScheduleSources {
   events: CalendarEvent[];
   exams: Exam[];
   tasks: Task[];
+  /** Outside calendars, shown as they were last read; may be left out. */
+  calendars?: CalendarFeed[];
 }
 
 /**
@@ -140,7 +152,14 @@ export interface ScheduleSources {
  */
 export function scheduleDays(
   dates: string[],
-  { timetables, entries, events, exams, tasks }: ScheduleSources,
+  {
+    timetables,
+    entries,
+    events,
+    exams,
+    tasks,
+    calendars = [],
+  }: ScheduleSources,
   today: string,
 ): ScheduleDay[] {
   const weekly = timetables.flatMap((timetable) =>
@@ -155,6 +174,11 @@ export function scheduleDays(
     const onDate = events
       .filter((event) => eventOccursOn(event, date))
       .map((event) => occurrenceOn(event, date));
+    const outside = calendars.flatMap((calendar) =>
+      calendar.events
+        .filter((each) => each.date === date)
+        .map((each) => ({ each, calendar })),
+    );
     const timed: TimedItem[] = [
       ...weekly
         .filter(({ entry }) => entry.day === weekday)
@@ -187,6 +211,23 @@ export function scheduleDays(
               },
             ],
       ),
+      ...outside.flatMap(({ each, calendar }): TimedItem[] =>
+        each.startMinute === null || each.endMinute === null
+          ? []
+          : [
+              {
+                kind: "outside",
+                id: `${calendar.id}:${each.id}`,
+                title: each.title,
+                startMinute: each.startMinute,
+                endMinute: each.endMinute,
+                location: each.location,
+                color: calendar.color,
+                outside: each,
+                calendarName: calendar.name,
+              },
+            ],
+      ),
     ].sort(
       (a, b) =>
         a.startMinute - b.startMinute ||
@@ -203,6 +244,18 @@ export function scheduleDays(
             id: event.id,
             title: event.title,
             event,
+          }),
+        ),
+      ...outside
+        .filter(({ each }) => each.startMinute === null)
+        .map(
+          ({ each, calendar }): DayItem => ({
+            kind: "outside",
+            id: `${calendar.id}:${each.id}`,
+            title: each.title,
+            outside: each,
+            calendarName: calendar.name,
+            color: calendar.color,
           }),
         ),
       ...exams

@@ -327,3 +327,66 @@ test("the free gaps of a day are what is left around what it holds", () => {
   ]);
   expect(freeGaps(day, 560, 700)).toEqual([]);
 });
+
+test("outside calendars join the days, timed and all day, in their colour", () => {
+  const [day] = scheduleDays(
+    ["2026-11-17"],
+    {
+      timetables: [],
+      entries: [],
+      events: [],
+      exams: [],
+      tasks: [],
+      calendars: [
+        {
+          id: "g",
+          name: "Google",
+          url: "https://example.com/g.ics",
+          color: "rose",
+          syncedAt: null,
+          error: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+          events: [
+            {
+              id: "a",
+              title: "Dentist",
+              date: "2026-11-17",
+              startMinute: 900,
+              endMinute: 960,
+              location: "",
+            },
+            {
+              id: "b",
+              title: "Holiday",
+              date: "2026-11-17",
+              startMinute: null,
+              endMinute: null,
+              location: "",
+            },
+            {
+              id: "c",
+              title: "Other day",
+              date: "2026-11-18",
+              startMinute: 600,
+              endMinute: 660,
+              location: "",
+            },
+          ],
+        },
+      ],
+    },
+    "2026-11-13",
+  );
+  expect(day?.timed).toMatchObject([
+    {
+      kind: "outside",
+      title: "Dentist",
+      color: "rose",
+      calendarName: "Google",
+      startMinute: 900,
+    },
+  ]);
+  expect(day?.allDay).toMatchObject([
+    { kind: "outside", title: "Holiday", color: "rose" },
+  ]);
+});

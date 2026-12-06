@@ -101,7 +101,51 @@ const data = createFakeData({
       color: "green",
     },
   ],
+  // An outside calendar, as if downloaded a few minutes ago.
+  calendars: [
+    {
+      id: "google",
+      name: "Google",
+      url: "https://example.com/preview.ics",
+      color: "rose",
+      syncedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+      error: null,
+      createdAt: new Date().toISOString(),
+      events: [
+        {
+          id: "lunch",
+          title: "Lunch with Ana",
+          date: today,
+          startMinute: 780,
+          endMinute: 840,
+          location: "Café Piolho",
+        },
+        {
+          id: "dentist",
+          title: "Dentist",
+          date: day(1),
+          startMinute: 600,
+          endMinute: 660,
+          location: "",
+        },
+        {
+          id: "holiday",
+          title: "Public holiday",
+          date: day(2),
+          startMinute: null,
+          endMinute: null,
+          location: "",
+        },
+      ],
+    },
+  ],
 });
+
+// Calendars answer with nothing new in the preview; the sample one stays.
+const calendars = {
+  fetch: () =>
+    Promise.reject(new Error("The design preview downloads nothing.")),
+};
 
 // ?assistant=1 connects a stand-in that only says it is a preview, so the
 // connected look can be seen. No model is ever called here.
@@ -118,7 +162,11 @@ const assistant = new URLSearchParams(location.search).has("assistant")
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={new QueryClient()}>
-      <WorkspaceScreen data={data} assistant={assistant} />
+      <WorkspaceScreen
+        data={data}
+        assistant={assistant}
+        calendars={calendars}
+      />
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -1,4 +1,5 @@
 mod assistant;
+mod calendars;
 mod capture;
 mod files;
 
@@ -17,6 +18,7 @@ fn main() {
             assistant::assistant_save_key,
             assistant::assistant_remove_key,
             assistant::assistant_complete,
+            calendars::calendar_fetch,
             files::files_pick,
             files::files_path,
             files::files_open,
