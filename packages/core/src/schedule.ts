@@ -285,3 +285,32 @@ export function firstFreeSlot(
     ? { startMinute: start, endMinute: start + length }
     : undefined;
 }
+
+/**
+ * The free stretches of a day between `from` and `until`, at least
+ * `minLength` minutes long, around the timed things it already holds.
+ */
+export function freeGaps(
+  day: ScheduleDay,
+  from: number,
+  until = 22 * 60,
+  minLength = 15,
+): Array<{ startMinute: number; endMinute: number }> {
+  const busy = day.timed
+    .map((item) => [item.startMinute, item.endMinute] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const gaps: Array<{ startMinute: number; endMinute: number }> = [];
+  let start = from;
+  for (const [busyStart, busyEnd] of busy) {
+    if (busyEnd <= start) continue;
+    if (busyStart >= until) break;
+    if (busyStart - start >= minLength) {
+      gaps.push({ startMinute: start, endMinute: busyStart });
+    }
+    start = Math.max(start, busyEnd);
+  }
+  if (until - start >= minLength) {
+    gaps.push({ startMinute: start, endMinute: until });
+  }
+  return gaps;
+}

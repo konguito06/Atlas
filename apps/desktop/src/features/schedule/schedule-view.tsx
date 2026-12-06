@@ -24,6 +24,7 @@ export function ScheduleView({
   initialDate,
   initialEventId,
   onOpenDocument,
+  onAskAtlas,
 }: {
   data: AtlasData;
   workspaceId: string;
@@ -34,6 +35,8 @@ export function ScheduleView({
   initialEventId?: string;
   /** Opens a linked document in Documents. */
   onOpenDocument?: (documentId: string) => void;
+  /** Opens Atlas with a request, such as planning the day. */
+  onAskAtlas?: (request: string) => void;
 }) {
   // A date or an event to show belongs to the calendar; otherwise the day's
   // plan comes first.
@@ -56,6 +59,7 @@ export function ScheduleView({
           data={data}
           workspaceId={workspaceId}
           onOpenDocument={onOpenDocument}
+          onAskAtlas={onAskAtlas}
         />
       )}
       {area === "calendar" && (

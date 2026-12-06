@@ -5,6 +5,7 @@ import {
   datesInView,
   describeView,
   firstFreeSlot,
+  freeGaps,
   monthWeeks,
   scheduleDays,
   scheduleHours,
@@ -281,4 +282,48 @@ test("the first free slot fits between what the day already holds", () => {
     endMinute: 630,
   });
   expect(firstFreeSlot(day, 1290, 60)).toBeUndefined();
+});
+
+test("the free gaps of a day are what is left around what it holds", () => {
+  const [day] = scheduleDays(
+    ["2026-11-13"],
+    {
+      timetables: [],
+      entries: [],
+      events: [
+        {
+          id: "a",
+          title: "A",
+          date: "2026-11-13",
+          startMinute: 540,
+          endMinute: 600,
+          location: "",
+          notes: "",
+          color: "blue",
+          createdAt: "",
+        },
+        {
+          id: "b",
+          title: "B",
+          date: "2026-11-13",
+          startMinute: 610,
+          endMinute: 720,
+          location: "",
+          notes: "",
+          color: "blue",
+          createdAt: "",
+        },
+      ],
+      exams: [],
+      tasks: [],
+    },
+    "2026-11-13",
+  );
+  if (!day) throw new Error("no day");
+  // 10:00 to 10:10 is shorter than the 15 minutes asked for.
+  expect(freeGaps(day, 480, 1080)).toEqual([
+    { startMinute: 480, endMinute: 540 },
+    { startMinute: 720, endMinute: 1080 },
+  ]);
+  expect(freeGaps(day, 560, 700)).toEqual([]);
 });

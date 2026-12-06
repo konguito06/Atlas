@@ -396,7 +396,9 @@ function AtlasAiMode({
                   />
                   ATLAS wants to make a change
                 </p>
-                <p className="mt-1 text-sm font-medium">{approval.summary}</p>
+                <p className="mt-1 text-sm font-medium whitespace-pre-line">
+                  {approval.summary}
+                </p>
                 <div className="mt-3 flex justify-end gap-2">
                   <Button
                     variant="ghost"

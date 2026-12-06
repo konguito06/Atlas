@@ -1,4 +1,4 @@
-import type { Timetable, TimetableEntry } from "@atlas/core";
+import type { AssistantEngine, Timetable, TimetableEntry } from "@atlas/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
@@ -194,4 +194,24 @@ test("a block is dragged to a new time, and its bottom edge to a new length", as
       endMinute: 990,
     }),
   );
+});
+
+test("Plan my day asks Atlas to plan the day shown", async () => {
+  const asked: string[] = [];
+  const engine: AssistantEngine = {
+    async reply(conversation, { onText }) {
+      asked.push(conversation.at(-1)?.text ?? "");
+      onText("Here is a plan.");
+    },
+  };
+  renderApp(createFakeData(), engine);
+  fireEvent.click(await screen.findByRole("button", { name: "Schedule" }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Plan my day" }));
+
+  const atlas = within(await screen.findByRole("dialog", { name: "Atlas" }));
+  await waitFor(() =>
+    expect(asked).toEqual(["Plan my day: today, Friday 13 November."]),
+  );
+  expect(await atlas.findByText("Here is a plan.")).toBeDefined();
 });

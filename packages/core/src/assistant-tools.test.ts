@@ -727,6 +727,25 @@ describe("undo", () => {
     ["update_event", { id: "e1", reminder: null }],
     ["update_event", { id: "e1", taskId: "t1" }],
     [
+      "plan_time_blocks",
+      {
+        blocks: [
+          {
+            date: "2026-11-15",
+            startTime: "10:00",
+            endTime: "11:00",
+            taskId: "t1",
+          },
+          {
+            date: "2026-11-15",
+            startTime: "14:00",
+            endTime: "15:30",
+            examId: "x1",
+          },
+        ],
+      },
+    ],
+    [
       "create_event",
       {
         title: "Revise",
@@ -1082,3 +1101,151 @@ test("a time block is described with what it is for", async () => {
   })) as Array<{ timed: Array<{ forTaskId?: string }> }>;
   expect(days[0]?.timed[0]?.forTaskId).toBe("essay");
 });
+
+describe("planning", () => {
+  beforeEach(async () => {
+    await data.createProject({
+      id: "p",
+      workspaceId,
+      name: "Uni",
+      color: "green",
+    });
+    await addTask("essay", "Essay", { projectId: "p", dueDate: "2026-11-16" });
+    await data.createExam({
+      id: "stats",
+      workspaceId,
+      subject: "Statistics",
+      date: "2026-11-18",
+      time: null,
+      location: "",
+      notes: "",
+    });
+    await data.createEvent({
+      id: "lecture",
+      workspaceId,
+      title: "Lecture",
+      date: "2026-11-14",
+      startMinute: 600,
+      endMinute: 720,
+      location: "",
+      notes: "",
+      color: "blue",
+    });
+  });
+
+  test("finds the free time around what is there, from now on today", async () => {
+    const days = (await tool("find_free_time").run(
+      tool("find_free_time").input.parse({
+        from: "2026-11-13",
+        to: "2026-11-14",
+        minMinutes: 60,
+      }),
+      { ...context, now: new Date(2026, 10, 13, 20, 10) },
+    )) as Array<{ date: string; free: Array<{ from: string; to: string }> }>;
+
+    expect(days).toEqual([
+      expect.objectContaining({
+        date: "2026-11-13",
+        free: [{ from: "20:15", to: "22:00", minutes: 105 }],
+      }),
+      expect.objectContaining({
+        date: "2026-11-14",
+        free: [
+          { from: "08:00", to: "10:00", minutes: 120 },
+          { from: "12:00", to: "22:00", minutes: 600 },
+        ],
+      }),
+    ]);
+  });
+
+  test("a plan is shown whole, named after its tasks and exams, and placed at once", async () => {
+    const plan = {
+      blocks: [
+        {
+          date: "2026-11-14",
+          startTime: "14:00",
+          endTime: "15:30",
+          examId: "stats",
+        },
+        {
+          date: "2026-11-14",
+          startTime: "08:30",
+          endTime: "09:30",
+          taskId: "essay",
+        },
+        {
+          date: "2026-11-15",
+          startTime: "10:00",
+          endTime: "10:45",
+          title: "Gym",
+          reminder: 15,
+        },
+      ],
+    };
+
+    expect(await summary("plan_time_blocks", plan)).toBe(
+      [
+        "Plan 3 time blocks:",
+        `• ${day("2026-11-14")}, 08:30–09:30: Essay`,
+        `• ${day("2026-11-14")}, 14:00–15:30: Study: Statistics`,
+        `• ${day("2026-11-15")}, 10:00–10:45: Gym`,
+      ].join("\n"),
+    );
+    expect(await run("plan_time_blocks", plan)).toEqual({ planned: 3 });
+    const events = await data.listEvents(workspaceId);
+    expect(events.filter((event) => event.id !== "lecture")).toMatchObject([
+      { title: "Essay", taskId: "essay", color: "green", startMinute: 510 },
+      { title: "Study: Statistics", examId: "stats", color: "violet" },
+      { title: "Gym", reminder: 15, color: "blue" },
+    ]);
+  });
+
+  test("a plan that clashes, or starts in the past, is refused before it is shown", async () => {
+    await expect(
+      summary("plan_time_blocks", {
+        blocks: [
+          {
+            date: "2026-11-14",
+            startTime: "11:00",
+            endTime: "12:30",
+            title: "Read",
+          },
+        ],
+      }),
+    ).rejects.toThrow("overlaps “Lecture” (10:00–12:00)");
+    await expect(
+      summary("plan_time_blocks", {
+        blocks: [
+          {
+            date: "2026-11-15",
+            startTime: "09:00",
+            endTime: "10:00",
+            title: "A",
+          },
+          {
+            date: "2026-11-15",
+            startTime: "09:30",
+            endTime: "10:30",
+            title: "B",
+          },
+        ],
+      }),
+    ).rejects.toThrow("overlaps another block in the plan");
+    await expect(
+      summary("plan_time_blocks", {
+        blocks: [
+          {
+            date: "2026-11-12",
+            startTime: "09:00",
+            endTime: "10:00",
+            title: "A",
+          },
+        ],
+      }),
+    ).rejects.toThrow("would start in the past");
+  });
+});
+
+function tool(name: string) {
+  return toolNamed(name);
+}

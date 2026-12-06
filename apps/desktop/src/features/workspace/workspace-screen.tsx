@@ -197,6 +197,10 @@ function WorkspaceLayout({
                 initialArea={place.scheduleArea}
                 initialDate={place.date}
                 initialEventId={place.eventId}
+                onAskAtlas={(request) => {
+                  setAtlasAi({});
+                  void conversation.send(request);
+                }}
                 onOpenDocument={(documentId) =>
                   go({ page: "documents", documentId })
                 }

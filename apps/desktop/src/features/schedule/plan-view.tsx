@@ -31,6 +31,7 @@ import {
   ChevronRight,
   GraduationCap,
   ListTodo,
+  Sparkles,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -53,11 +54,14 @@ export function PlanView({
   data,
   workspaceId,
   onOpenDocument,
+  onAskAtlas,
 }: {
   data: AtlasData;
   workspaceId: string;
   /** Opens a linked document in Documents. */
   onOpenDocument?: (documentId: string) => void;
+  /** Opens Atlas with a request; left out where there is no assistant. */
+  onAskAtlas?: (request: string) => void;
 }) {
   const now = useNow();
   const today = toLocalDate(now);
@@ -170,6 +174,22 @@ export function PlanView({
           </p>
         </div>
         <div className="flex items-center gap-1">
+          {onAskAtlas && (
+            <Button
+              size="sm"
+              className="mr-3"
+              onClick={() =>
+                onAskAtlas(
+                  isToday
+                    ? `Plan my day: today, ${describeView("day", date)}.`
+                    : `Plan my day for ${describeView("day", date)} (${date}).`,
+                )
+              }
+            >
+              <Sparkles data-icon="inline-start" />
+              Plan my day
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"

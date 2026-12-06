@@ -30,6 +30,8 @@ export interface ToolContext {
   workspaceId: string;
   /** Today's date where the person is, YYYY-MM-DD. */
   today: string;
+  /** The moment the reply began, where the person is; absent in some tests. */
+  now?: Date;
   /**
    * A tool that changes something hands over here how to put things back
    * as they were, once the change is made.

@@ -6,6 +6,7 @@ import {
   tool,
 } from "./assistant-tool";
 import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
+import { PLANNING_TOOLS } from "./assistant-tools-planning";
 import { SCHEDULE_TOOLS } from "./assistant-tools-schedule";
 import { TASK_TOOLS } from "./assistant-tools-tasks";
 import {
@@ -258,4 +259,5 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   ...DOCUMENT_TOOLS,
   ...TASK_TOOLS,
   ...SCHEDULE_TOOLS,
+  ...PLANNING_TOOLS,
 ];
