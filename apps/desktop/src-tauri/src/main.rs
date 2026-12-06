@@ -1,4 +1,5 @@
 mod assistant;
+mod capture;
 mod files;
 
 fn main() {
@@ -6,6 +7,11 @@ fn main() {
         .plugin(tauri_plugin_sql::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(capture::plugin())
+        .setup(|app| {
+            capture::register(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             assistant::assistant_has_key,
             assistant::assistant_save_key,

@@ -20,6 +20,7 @@ Where it is going is in [docs/roadmap.md](docs/roadmap.md); why it is built the 
    - [Tasks & Exams](#tasks--exams)
    - [Schedule](#schedule)
    - [Reminders](#reminders)
+   - [Quick capture (⌃⌥Space)](#quick-capture-space)
    - [Search and commands (⌘K)](#search-and-commands-k)
    - [The assistant](#the-assistant)
    - [Settings](#settings)
@@ -201,11 +202,23 @@ Reminders come as macOS notifications, in Notification Centre.
 
 The weekly routine the calendar repeats. A timetable has a name, the weekdays it shows (Monday to Friday by default) and the hours it covers (8:00 to 20:00 by default). Its classes have a title, a weekday, a start and end time, an optional place and a colour. Classes that overlap sit side by side.
 
+### Quick capture (⌃⌥Space)
+
+**⌃⌥Space** (Control-Option-Space) adds a task or an event in plain words **from any app**: it brings ATLAS forward with a single line to type in. It also works inside ATLAS, and ⌘K offers **Quick capture**. ATLAS must be running.
+
+- **A time makes an event:** "Dentist next Tuesday 3pm" is an event on Tuesday from 15:00 to 16:00. It lasts an hour unless you say otherwise ("standup 9am for 15 min", "gym 7-8:30pm"), and starts with your default event reminder.
+- **A date alone, or "due" / "by", makes a task:** "essay due Friday 5pm" is a task due Friday at 17:00; "buy milk today" is due today; "water plants" has no date.
+- **Priority:** "!" or "!high", "!medium", "!low".
+- **Dates it understands:** today, tonight, tomorrow, the day after tomorrow, weekday names (the coming one, never today; "next" and "this" are optional), next week (Monday), in 3 days, in 2 weeks, 12 Dec, December 12th, 1/12 (day first), 2027-01-05. A date that has passed this year means next year.
+- **Times:** 3pm, 3:30pm, 15:00, 15h30, noon, at 4 (1 to 7 mean the afternoon), ranges such as 3-4pm or 11-1pm.
+- **You see what it read before adding:** the title and when ("Tue 17 Nov, 15:00–16:00"), with a **Task / Event** switch to change it. Return adds it, and ATLAS says what it added. Anything it does not read stays in the title.
+- It is read on your Mac by fixed rules, so it works offline and sends nothing to the assistant.
+
 ### Search and commands (⌘K)
 
 ⌘K opens the command palette from anywhere.
 
-- With nothing typed it offers the four sections and **New document**.
+- With nothing typed it offers the four sections, **Quick capture** and **New document**.
 - Typing finds **documents** (titles and contents, including a PDF's text), **tasks**, **exams** and **events**, and places such as **Exams**, **Deadlines** and **Timetable**. Matching ignores case and accents.
 - **Add task “…”** adds what you typed as a task.
 - ↑ and ↓ move, Enter runs, Esc closes.
@@ -258,6 +271,7 @@ Appearance, sidebar mode and the default reminders belong to this Mac, not to yo
 | ⌘,              | Settings                                   |
 | ⌘K              | Search and commands                        |
 | ⌘J              | Atlas                                      |
+| ⌃⌥Space         | Quick capture, from any app                |
 | Esc             | Close Atlas, a dialog or the palette       |
 | ↑ ↓, Enter, Esc | Move, run and close in the command palette |
 | Enter           | Finish a document's title                  |
@@ -364,6 +378,7 @@ apps/
       test/fakes.tsx       in-memory data, assistant and files for tests
     src-tauri/             native code
       src/assistant.rs     keychain and Gemini requests
+      src/capture.rs       the global quick capture shortcut
       src/files.rs         file chooser, stored copies, opening files
   mobile/                  @atlas/mobile: Expo SDK 58, Expo Router, NativeWind (an empty shell)
 packages/
@@ -417,5 +432,6 @@ docs/
 | [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas mode and the new Home           |
 | [0008](docs/decisions/0008-reminders-while-the-app-is-open.md)                        | Reminders, sent by the app while it is open                                  |
 | [0009](docs/decisions/0009-gemini-instead-of-openai.md)                               | The assistant on Google Gemini's free tier instead of OpenAI                 |
+| [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: capturing from anywhere, then outside calendars.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: outside calendars (Apple and Google), then life beyond study and work.

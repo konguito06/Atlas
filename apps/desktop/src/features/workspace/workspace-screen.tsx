@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AssistantPanel } from "@/features/assistant/assistant-panel";
+import { QuickCapture } from "@/features/capture/quick-capture";
 import { CommandPalette } from "@/features/command/command-palette";
 import { DocumentsView } from "@/features/documents/documents-view";
 import { ScheduleView } from "@/features/schedule/schedule-view";
@@ -24,6 +25,7 @@ import { SettingsView } from "@/features/settings/settings-view";
 import { TasksExamsView } from "@/features/tasks/tasks-exams-view";
 import { TodayView } from "@/features/today/today-view";
 import { useAppearance } from "@/lib/appearance";
+import { isCaptureKey, useGlobalCapture } from "@/lib/capture-shortcut";
 import { usePreference } from "@/lib/preferences";
 import { useNow } from "@/lib/use-now";
 import type { Destination } from "./destination";
@@ -95,6 +97,19 @@ function WorkspaceLayout({
   );
   const { page } = place;
   const [searching, setSearching] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  // What quick capture last added, said back for a few seconds.
+  const [added, setAdded] = useState<string>();
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => setAdded(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [added]);
+  const startCapture = useCallback(() => {
+    setSearching(false);
+    setCapturing(true);
+  }, []);
+  useGlobalCapture(startCapture);
   const [appearance, setAppearance] = useAppearance();
   const [sidebar, setSidebar] = usePreference(
     "atlas.sidebar",
@@ -121,6 +136,11 @@ function WorkspaceLayout({
   // and Command-K opens search.
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
+      if (isCaptureKey(event)) {
+        event.preventDefault();
+        startCapture();
+        return;
+      }
       if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
         return;
       }
@@ -142,7 +162,7 @@ function WorkspaceLayout({
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [go]);
+  }, [go, startCapture]);
 
   return (
     <div className="flex h-svh">
@@ -246,7 +266,24 @@ function WorkspaceLayout({
         open={searching}
         onOpenChange={setSearching}
         onGo={go}
+        onCapture={startCapture}
       />
+
+      <QuickCapture
+        data={data}
+        workspaceId={workspace.id}
+        open={capturing}
+        onOpenChange={setCapturing}
+        onAdded={setAdded}
+      />
+      {added && (
+        <p
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border bg-card px-4 py-2 text-sm shadow-card"
+        >
+          {added}
+        </p>
+      )}
     </div>
   );
 }

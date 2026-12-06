@@ -19,6 +19,8 @@ serde_json = "1"
 tauri-plugin-dialog = "2"
 # Reminders: notifications in macOS Notification Centre.
 tauri-plugin-notification = "2"
+# Quick capture from anywhere: one system-wide shortcut, registered here.
+tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4"] }
 

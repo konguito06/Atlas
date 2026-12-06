@@ -57,7 +57,7 @@ const selected = () =>
 const press = (key: string) =>
   fireEvent.keyDown(screen.getByRole("combobox"), { key });
 
-test("Command-K opens it on the four sections and New document, and closes it again", async () => {
+test("Command-K opens it on the four sections, Quick capture and New document, and closes it again", async () => {
   await openPalette();
 
   expect(options()).toEqual([
@@ -65,6 +65,7 @@ test("Command-K opens it on the four sections and New document, and closes it ag
     "DocumentsGo to",
     "Tasks & ExamsGo to",
     "ScheduleGo to",
+    "Quick capture⌃⌥Space",
     "New documentActions",
   ]);
 

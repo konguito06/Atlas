@@ -29,6 +29,7 @@ import {
   Plus,
   Search,
   SquareCheck,
+  Zap,
 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
 import {
@@ -99,6 +100,8 @@ interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGo: (destination: Destination) => void;
+  /** Opens quick capture; left out, it is not offered. */
+  onCapture?: () => void;
 }
 
 /**
@@ -111,6 +114,7 @@ export function CommandPalette({
   open,
   onOpenChange,
   onGo,
+  onCapture,
 }: CommandPaletteProps) {
   const listId = useId();
   const today = toLocalDate(useNow());
@@ -192,6 +196,18 @@ export function CommandPalette({
         run: () => go(destinationOf(result)),
       }),
     ),
+    ...(onCapture && (!typed || matchesWords("Quick capture", words))
+      ? [
+          {
+            id: "quick-capture",
+            group: "Actions",
+            label: "Quick capture",
+            detail: "⌃⌥Space",
+            icon: Zap,
+            run: () => onCapture(),
+          } satisfies Item,
+        ]
+      : []),
     ...(!typed || matchesWords("New document", words)
       ? [
           {
