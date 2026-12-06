@@ -101,6 +101,34 @@ const data = createFakeData({
       color: "green",
     },
   ],
+  habits: [
+    {
+      id: "read",
+      name: "Read 20 minutes",
+      days: [1, 2, 3, 4, 5, 6, 7],
+      color: "green",
+      createdAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    },
+    {
+      id: "gym",
+      name: "Gym",
+      days: [1, 3, 5],
+      color: "rose",
+      createdAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    },
+    {
+      id: "plan",
+      name: "Plan tomorrow",
+      days: [1, 2, 3, 4, 5],
+      color: "blue",
+      createdAt: new Date(Date.now() - 40 * 86_400_000).toISOString(),
+    },
+  ],
+  habitChecks: [1, 2, 3, 4, 6, 7, 8, 9, 10, 12].flatMap((ago) => [
+    { habitId: "read", date: day(-ago) },
+    ...(ago % 2 === 0 ? [{ habitId: "gym", date: day(-ago) }] : []),
+    { habitId: "plan", date: day(-ago) },
+  ]),
   // An outside calendar, as if downloaded a few minutes ago.
   calendars: [
     {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type AssistantTool, date, loadSchedule, tool } from "./assistant-tool";
 import { BRIEFING_TOOLS } from "./assistant-tools-briefing";
 import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
+import { HABIT_TOOLS } from "./assistant-tools-habits";
 import { PLANNING_TOOLS } from "./assistant-tools-planning";
 import { SCHEDULE_TOOLS } from "./assistant-tools-schedule";
 import { TASK_TOOLS } from "./assistant-tools-tasks";
@@ -254,4 +255,5 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   ...SCHEDULE_TOOLS,
   ...PLANNING_TOOLS,
   ...BRIEFING_TOOLS,
+  ...HABIT_TOOLS,
 ];

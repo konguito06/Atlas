@@ -1,6 +1,7 @@
 import type { AtlasData } from "@atlas/core";
 import { useState } from "react";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { HabitsView } from "@/features/habits/habits-view";
 import { DeadlinesView } from "./deadlines-view";
 import { ExamsView } from "./exams-view";
 import { TasksView } from "./tasks-view";
@@ -9,10 +10,11 @@ const AREAS = [
   { value: "tasks", label: "Tasks" },
   { value: "exams", label: "Exams" },
   { value: "deadlines", label: "Deadlines" },
+  { value: "habits", label: "Habits" },
 ] as const;
 export type TasksArea = (typeof AREAS)[number]["value"];
 
-/** The Tasks & Exams section: three ways into what has to be done. */
+/** The Tasks & Exams section: what has to be done, and the habits kept. */
 export function TasksExamsView({
   data,
   workspaceId,
@@ -63,6 +65,9 @@ export function TasksExamsView({
       )}
       {area === "deadlines" && (
         <DeadlinesView data={data} workspaceId={workspaceId} />
+      )}
+      {area === "habits" && (
+        <HabitsView data={data} workspaceId={workspaceId} />
       )}
     </>
   );

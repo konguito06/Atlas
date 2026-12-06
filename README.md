@@ -65,8 +65,8 @@ Links throughout the app (from Home, search, a document's links, a dialog) take 
 Home says what is happening, and every part of it leads to its section.
 
 - **Header:** the greeting, the date and a clock in serif, the briefing button, **New task** (jumps to the quick-add field) and **New document**, and the assistant's sphere, which opens Atlas.
-- **Briefings** (with the assistant connected): until 15:00 the button is **Today's briefing**. Atlas sums up the day: classes, events and blocks with their times, what is due or overdue, exams in the coming week, and one suggestion. From 15:00 it is **Evening review**: what got done, what was left, and tomorrow's schedule, with an offer to move what was left to another day, all at once, which you allow or refuse as one change. Both are written fresh each time from what ATLAS holds, and change nothing unless you allow it.
-- **Left, what to do:** **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done), **Upcoming** (what else is due this week, on small calendar tiles), **Documents** (the most recently edited).
+- **Briefings** (with the assistant connected): until 15:00 the button is **Today's briefing**. Atlas sums up the day: classes, events and blocks with their times, what is due or overdue, exams in the coming week, today's habits, and one suggestion. From 15:00 it is **Evening review**: what got done and which habits were kept, what was left, and tomorrow's schedule, with an offer to move what was left to another day, all at once, which you allow or refuse as one change. Both are written fresh each time from what ATLAS holds, and change nothing unless you allow it.
+- **Left, what to do:** **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done), **Habits** (today's habits to tick, with their streaks), **Upcoming** (what else is due this week, on small calendar tiles), **Documents** (the most recently edited).
 - **Centre, how the week is going:** **This week** (seven days with scheduled time and what is due; today in red), **At a glance** (a ring of this week's tasks done, with tasks done, overdue, class time and events this week), **Projects** (how far along each one's tasks are).
 - **Right, what is coming:** **Exams** (with a countdown, red within three days), **Schedule** (today's classes and events in one line of time, with what is on now and what is next), **Events** (the next ones; a repeating event appears once, at its next date).
 
@@ -131,7 +131,7 @@ Deleting a document moves it to the trash; nothing is deleted at once.
 
 ### Tasks & Exams
 
-Three areas, chosen at the top.
+Four areas, chosen at the top.
 
 #### Tasks
 
@@ -154,6 +154,14 @@ Three areas, chosen at the top.
 #### Deadlines
 
 Not a separate kind of item: a single line of time made from open tasks with a due date and exams still to come, grouped into **Overdue**, **This week** (today and the six days after) and **Later**.
+
+#### Habits
+
+- A **habit** has a name, the weekdays it is for (every day, weekdays, weekends, or any days you pick) and a colour.
+- Each habit shows this week as a row of days: tap a day to tick it off, or tap again to untick. Days it is not for show a dot; days still to come cannot be ticked. Today is ringed in red until it is done.
+- Beside its days: its **streak** (its days in a row, up to today; today not done yet does not break it, and the days it is not for are skipped) and how often it was kept in the **last 30 days** ("10 of 12"), counted from the day it was added.
+- Opening a habit changes its name, days or colour, or deletes it with its record.
+- Home's **Habits** card lists today's habits with a box to tick and each one's streak.
 
 ### Schedule
 
@@ -238,6 +246,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Look up            | `get_schedule` (up to 14 days), `find_free_time`, `review_day`, `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                                                                  |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects; move several tasks to another day at once (`move_tasks`)          |
+| Habits             | See each habit's days, today, streak and last 30 days (`list_habits`); add, change and delete habits; tick a habit off for today or an earlier day (`check_habit`)                                                                                                                                                     |
 | Exams              | Add, change and delete exams                                                                                                                                                                                                                                                                                           |
 | Calendar           | Add, change (including making it all day, or how it repeats), with reminders, time blocks for a task or exam, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes; plan whole sets of time blocks at once (`plan_time_blocks`), approved and undone as one |
 | Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders                                                                                                                            |
@@ -290,6 +299,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 | ----------------------------------- | ------------------ |
 | Document title                      | 300 characters     |
 | Task title                          | 200 characters     |
+| Habit name                          | 100 characters     |
 | Task, event and exam notes          | 5,000 characters   |
 | Exam subject, event title, places   | 100 characters     |
 | Project, folder and timetable names | 100 characters     |
@@ -304,7 +314,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
 
-- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, habits and the days they were done, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
 - `files/`: the copies of imported files, under names ATLAS chooses.
 
 There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
@@ -440,4 +450,4 @@ docs/
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: life beyond study and work (habits, health, money), then looking back.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: a daily journal the assistant can read, then goals.

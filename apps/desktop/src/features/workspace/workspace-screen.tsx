@@ -206,6 +206,7 @@ function WorkspaceLayout({
                   go({ page: "schedule", scheduleArea: "timetable" })
                 }
                 onOpenExams={() => go({ page: "tasks", tasksArea: "exams" })}
+                onOpenHabits={() => go({ page: "tasks", tasksArea: "habits" })}
                 onOpenDocument={(documentId) =>
                   go({ page: "documents", documentId })
                 }

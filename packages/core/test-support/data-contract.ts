@@ -569,6 +569,69 @@ export function describeAtlasData(
       });
     });
 
+    describe("habits", () => {
+      test("are added, changed, ticked off by date and deleted with their days", async () => {
+        const id = randomUUID();
+        expect(
+          await data.createHabit({
+            id,
+            workspaceId,
+            name: "Read",
+            days: [1, 3, 5],
+            color: "green",
+          }),
+        ).toMatchObject({ id, name: "Read", days: [1, 3, 5], color: "green" });
+        expect(
+          await data.updateHabit(id, {
+            name: "Read 20 minutes",
+            days: [1, 2, 3, 4, 5, 6, 7],
+            color: "blue",
+          }),
+        ).toMatchObject({
+          name: "Read 20 minutes",
+          days: [1, 2, 3, 4, 5, 6, 7],
+        });
+
+        await data.setHabitCheck(id, "2030-02-01", true);
+        await data.setHabitCheck(id, "2030-02-02", true);
+        await data.setHabitCheck(id, "2030-02-02", true);
+        await data.setHabitCheck(id, "2030-02-03", true);
+        await data.setHabitCheck(id, "2030-02-03", false);
+        expect(
+          (
+            await data.listHabitChecks(workspaceId, "2030-02-02", "2030-02-28")
+          ).filter((check) => check.habitId === id),
+        ).toEqual([{ habitId: id, date: "2030-02-02" }]);
+
+        await data.deleteHabit(id);
+        expect(
+          (await data.listHabits(workspaceId)).map((habit) => habit.id),
+        ).not.toContain(id);
+        expect(
+          (
+            await data.listHabitChecks(workspaceId, "2030-01-01", "2030-12-31")
+          ).filter((check) => check.habitId === id),
+        ).toEqual([]);
+        await expect(
+          data.setHabitCheck(id, "2030-02-04", true),
+        ).rejects.toThrow();
+      });
+
+      test("a deleted habit can be put back as it was", async () => {
+        const id = randomUUID();
+        const restored = await data.createHabit({
+          id,
+          workspaceId,
+          name: "Stretch",
+          days: [6, 7],
+          color: "amber",
+          createdAt: "2030-01-05T08:00:00.000Z",
+        });
+        expect(restored.createdAt).toBe("2030-01-05T08:00:00.000Z");
+        await data.deleteHabit(id);
+      });
+    });
+
     describe("outside calendars", () => {
       test("are added, read, renamed and removed, keeping what was last read", async () => {
         const id = randomUUID();

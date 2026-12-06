@@ -598,6 +598,12 @@ describe("undo", () => {
       trash: byId(await data.listTrash(workspaceId)).map((document) =>
         strip(document, "updatedAt", "createdAt", "deletedAt"),
       ),
+      habits: byId(await data.listHabits(workspaceId)),
+      habitChecks: await data.listHabitChecks(
+        workspaceId,
+        "2000-01-01",
+        "2100-01-01",
+      ),
       links: (await data.listDocumentLinks(workspaceId))
         .map((link) => `${link.documentId} ${link.kind} ${link.targetId}`)
         .sort(),
@@ -686,6 +692,15 @@ describe("undo", () => {
       location: "Lab",
       color: "green",
     });
+    await data.createHabit({
+      id: "h1",
+      workspaceId,
+      name: "Read",
+      days: [1, 3, 5],
+      color: "green",
+    });
+    await data.setHabitCheck("h1", "2026-11-11", true);
+    await data.setHabitCheck("h1", "2026-11-13", true);
     await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
     await data.createFolder({ id: "f2", workspaceId, name: "Work" });
     await data.createDocument({ id: "d1", workspaceId, folderId: "f1" });
@@ -731,6 +746,11 @@ describe("undo", () => {
     ["update_task", { id: "t1", reminder: 60 }],
     ["update_event", { id: "e1", reminder: null }],
     ["update_event", { id: "e1", taskId: "t1" }],
+    ["create_habit", { name: "Stretch", days: [6, 7] }],
+    ["update_habit", { id: "h1", name: "Read more", days: [1, 2, 3, 4, 5] }],
+    ["delete_habit", { id: "h1" }],
+    ["check_habit", { id: "h1", date: "2026-11-12" }],
+    ["check_habit", { id: "h1", done: false }],
     ["move_tasks", { taskIds: ["t1", "t4"], dueDate: "2026-11-21" }],
     [
       "plan_time_blocks",
@@ -1380,4 +1400,54 @@ test("the assistant sees outside calendars, and plans around them", async () => 
       ],
     }),
   ).rejects.toThrow("overlaps “Dentist”");
+});
+
+describe("habits", () => {
+  beforeEach(async () => {
+    await data.createHabit({
+      id: "read",
+      workspaceId,
+      name: "Read",
+      days: [1, 2, 3, 4, 5, 6, 7],
+      color: "green",
+      createdAt: "2026-11-01T08:00:00.000Z",
+    });
+    await data.setHabitCheck("read", "2026-11-11", true);
+    await data.setHabitCheck("read", "2026-11-12", true);
+  });
+
+  test("are listed with today, the streak and the last 30 days", async () => {
+    expect(await run("list_habits", {})).toEqual([
+      {
+        id: "read",
+        name: "Read",
+        days: "Every day",
+        dueToday: true,
+        doneToday: false,
+        streak: 2,
+        last30Days: "2 of 12",
+      },
+    ]);
+  });
+
+  test("are added, and ticked off, with the change said first", async () => {
+    expect(
+      await summary("create_habit", { name: "Stretch", days: [6, 7] }),
+    ).toBe("Add the habit “Stretch”, weekends");
+    expect(await summary("check_habit", { id: "read" })).toBe(
+      "Mark “Read” done today",
+    );
+    expect(
+      await summary("check_habit", { id: "read", date: "2026-11-10" }),
+    ).toBe(`Mark “Read” done on ${day("2026-11-10")}`);
+    await run("check_habit", { id: "read" });
+    expect(
+      (await data.listHabitChecks(workspaceId, today, today)).map(
+        (check) => check.date,
+      ),
+    ).toEqual([today]);
+    await expect(
+      run("check_habit", { id: "read", date: "2026-11-14" }),
+    ).rejects.toThrow("today or earlier");
+  });
 });

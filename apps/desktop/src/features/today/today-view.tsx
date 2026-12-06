@@ -1,6 +1,8 @@
 import {
   type AssistantStatus,
   type AtlasData,
+  addDays,
+  checksByHabit,
   DISPLAY_LOCALE,
   daysBetween,
   describeCountdown,
@@ -10,6 +12,8 @@ import {
   EMPTY_TASK_DRAFT,
   eventOccursOn,
   greeting,
+  habitDueOn,
+  habitStreak,
   minutesOfDay,
   minutesToTime,
   occurrenceOn,
@@ -29,7 +33,10 @@ import {
   useDocuments,
   useEvents,
   useExams,
+  useHabitChecks,
+  useHabits,
   useProjects,
+  useSetHabitCheck,
   useTasks,
   useTimetables,
   useUpdateTask,
@@ -48,6 +55,7 @@ import {
   type LucideIcon,
   Moon,
   Plus,
+  Repeat,
   Sparkles,
   Sunrise,
 } from "lucide-react";
@@ -90,6 +98,8 @@ interface TodayViewProps {
   onOpenTimetable: () => void;
   /** Opens Atlas with a request; left out where there is no assistant. */
   onAskAtlas?: (request: string) => void;
+  /** Jumps to the habits area of Tasks & Exams. */
+  onOpenHabits: () => void;
 }
 
 /** Until 15:00 the briefing looks ahead; after it, back over the day. */
@@ -110,6 +120,7 @@ export function TodayView({
   onOpenExams,
   onOpenTimetable,
   onAskAtlas,
+  onOpenHabits,
 }: TodayViewProps) {
   const now = useNow(5_000);
   const today = toLocalDate(now);
@@ -122,6 +133,14 @@ export function TodayView({
   const exams = useExams(data, workspaceId);
   const events = useEvents(data, workspaceId);
   const calendars = useCalendarFeeds(data, workspaceId);
+  const habits = useHabits(data, workspaceId);
+  const habitChecks = useHabitChecks(
+    data,
+    workspaceId,
+    addDays(toLocalDate(now), -400),
+    toLocalDate(now),
+  );
+  const setHabitCheck = useSetHabitCheck(data, workspaceId);
   const createTask = useCreateTask(data, workspaceId);
   const createDocument = useCreateDocument(data, workspaceId);
   const taskField = useRef<HTMLInputElement>(null);
@@ -131,6 +150,17 @@ export function TodayView({
   const [captureError, setCaptureError] = useState<string>();
 
   const allTasks = tasks.data ?? [];
+  const doneByHabit = checksByHabit(habitChecks.data ?? []);
+  const habitsToday = (habits.data ?? [])
+    .filter((habit) => habitDueOn(habit, today))
+    .map((habit) => {
+      const dates = doneByHabit.get(habit.id) ?? new Set<string>();
+      return {
+        habit,
+        done: dates.has(today),
+        streak: habitStreak(habit, dates, today),
+      };
+    });
   const evening = minutesOfDay(now) >= EVENING_FROM;
   const entries = todaysEntries(timetables.data ?? [], allEntries.entries, now);
   const soon = tasksDueSoon(allTasks, today);
@@ -192,7 +222,9 @@ export function TodayView({
     events.error ??
     update.error ??
     createTask.error ??
-    createDocument.error;
+    createDocument.error ??
+    habits.error ??
+    setHabitCheck.error;
 
   // Today's classes and timed events in one line of time.
   const schedule = [
@@ -411,6 +443,65 @@ export function TodayView({
               <ul aria-label="Due today" className="mt-1">
                 {soon.overdue.map((task) => row(task, true))}
                 {soon.today.map((task) => row(task))}
+              </ul>
+            )}
+          </Card>
+
+          <Card
+            title="Habits"
+            icon={Repeat}
+            aside={
+              habitsToday.length > 0 && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {habitsToday.filter(({ done }) => done).length}/
+                  {habitsToday.length}
+                </span>
+              )
+            }
+            action={<CardLink onClick={onOpenHabits}>All</CardLink>}
+          >
+            {habits.isSuccess && habitsToday.length === 0 && (
+              <Empty>
+                {habits.data.length === 0
+                  ? "No habits yet."
+                  : "No habits for today."}
+              </Empty>
+            )}
+            {habitsToday.length > 0 && (
+              <ul aria-label="Today's habits" className="grid gap-1">
+                {habitsToday.map(({ habit, done, streak }) => (
+                  <li
+                    key={habit.id}
+                    className="flex items-center gap-3 py-1 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      aria-label={`Mark ${habit.name} as ${done ? "not done" : "done"} today`}
+                      onChange={() =>
+                        setHabitCheck.mutate({
+                          habitId: habit.id,
+                          date: today,
+                          done: !done,
+                        })
+                      }
+                      className="atlas-check"
+                    />
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        done && "text-muted-foreground",
+                      )}
+                    >
+                      {habit.name}
+                    </span>
+                    {streak > 0 && (
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {streak} {streak === 1 ? "day" : "days"}
+                      </span>
+                    )}
+                  </li>
+                ))}
               </ul>
             )}
           </Card>

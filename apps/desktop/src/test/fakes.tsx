@@ -12,6 +12,8 @@ import {
   type Exam,
   type FileAccess,
   type Folder,
+  type Habit,
+  type HabitCheck,
   type ImportedFile,
   type NotificationAccess,
   nextDueDate,
@@ -61,6 +63,8 @@ interface FakeSeed {
   timetables?: Timetable[];
   entries?: TimetableEntry[];
   calendars?: CalendarFeed[];
+  habits?: Habit[];
+  habitChecks?: HabitCheck[];
   /** Operations that should reject, to exercise error states. */
   failing?: Array<
     | "list"
@@ -152,6 +156,8 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let timetables = [...(seed.timetables ?? [])];
   let entries = [...(seed.entries ?? [])];
   let calendars = [...(seed.calendars ?? [])];
+  let habits = [...(seed.habits ?? [])];
+  let habitChecks = [...(seed.habitChecks ?? [])];
   const failing = seed.failing ?? [];
 
   return {
@@ -204,6 +210,37 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
         document.id === id ? saved : document,
       );
       return saved;
+    },
+    listHabits: async () => habits,
+    createHabit: async ({ workspaceId: _workspace, createdAt, ...input }) => {
+      const habit: Habit = {
+        ...input,
+        createdAt: createdAt ?? new Date().toISOString(),
+      };
+      habits = [...habits, habit];
+      return habit;
+    },
+    updateHabit: async (id, draft) => {
+      const current = habits.find((habit) => habit.id === id);
+      if (!current) throw new Error("Could not save the habit.");
+      const saved = { ...current, ...draft };
+      habits = habits.map((habit) => (habit.id === id ? saved : habit));
+      return saved;
+    },
+    deleteHabit: async (id) => {
+      habits = habits.filter((habit) => habit.id !== id);
+      habitChecks = habitChecks.filter((check) => check.habitId !== id);
+    },
+    listHabitChecks: async (_workspace, from, to) =>
+      habitChecks.filter((check) => check.date >= from && check.date <= to),
+    setHabitCheck: async (habitId, date, done) => {
+      if (!habits.some((habit) => habit.id === habitId)) {
+        throw new Error("Could not save the habit.");
+      }
+      habitChecks = habitChecks.filter(
+        (check) => !(check.habitId === habitId && check.date === date),
+      );
+      if (done) habitChecks = [...habitChecks, { habitId, date }];
     },
     listCalendarFeeds: async () => calendars,
     createCalendarFeed: async ({ workspaceId: _workspace, ...input }) => {

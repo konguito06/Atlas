@@ -8,6 +8,7 @@ import {
 } from "../document";
 import type { CalendarEvent, EventRepeat } from "../events";
 import type { Exam } from "../exams";
+import type { Habit } from "../habits";
 import type { DocumentType, FileKind, Folder } from "../library";
 import type { DocumentLink, LinkKind } from "../links";
 import type { RepeatRule } from "../recurrence";
@@ -130,6 +131,7 @@ const EXAM_COLUMNS =
   "id, subject, date, time, location, notes, reminder, created_at";
 const PROJECT_COLUMNS = "id, name, color";
 const TIMETABLE_COLUMNS = "id, name, days, start_hour, end_hour";
+const HABIT_COLUMNS = "id, name, days, color, created_at";
 const FEED_COLUMNS =
   "id, name, url, color, events, synced_at, error, created_at";
 const ENTRY_COLUMNS =
@@ -197,6 +199,24 @@ function toEvent(row: EventRow): CalendarEvent {
     ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     ...(row.task_id ? { taskId: row.task_id } : {}),
     ...(row.exam_id ? { examId: row.exam_id } : {}),
+    createdAt: row.created_at,
+  };
+}
+
+interface HabitRow {
+  id: string;
+  name: string;
+  days: string;
+  color: string;
+  created_at: string;
+}
+
+function toHabit(row: HabitRow): Habit {
+  return {
+    id: row.id,
+    name: row.name,
+    days: JSON.parse(row.days) as Weekday[],
+    color: row.color as TimetableColor,
     createdAt: row.created_at,
   };
 }
@@ -462,6 +482,60 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       return toDocument(
         await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async listHabits() {
+      const rows = await db.select<HabitRow>(
+        `SELECT ${HABIT_COLUMNS} FROM habits ORDER BY created_at, rowid`,
+      );
+      return rows.map(toHabit);
+    },
+
+    async createHabit({ id, name, days, color, createdAt }) {
+      const message = "Could not add the habit.";
+      await write(
+        message,
+        "INSERT INTO habits (id, name, days, color, created_at) VALUES (?, ?, ?, ?, ?)",
+        [id, name, JSON.stringify(days), color, createdAt ?? now()],
+      );
+      return toHabit(await one<HabitRow>(message, "habits", HABIT_COLUMNS, id));
+    },
+
+    async updateHabit(id, { name, days, color }) {
+      const message = "Could not save the habit.";
+      await one<HabitRow>(message, "habits", HABIT_COLUMNS, id);
+      await write(
+        message,
+        "UPDATE habits SET name = ?, days = ?, color = ? WHERE id = ?",
+        [name, JSON.stringify(days), color, id],
+      );
+      return toHabit(await one<HabitRow>(message, "habits", HABIT_COLUMNS, id));
+    },
+
+    async deleteHabit(id) {
+      const message = "Could not delete the habit.";
+      await write(message, "DELETE FROM habit_checks WHERE habit_id = ?", [id]);
+      await write(message, "DELETE FROM habits WHERE id = ?", [id]);
+    },
+
+    async listHabitChecks(_workspaceId, from, to) {
+      const rows = await db.select<{ habit_id: string; date: string }>(
+        "SELECT habit_id, date FROM habit_checks WHERE date BETWEEN ? AND ? ORDER BY date, habit_id",
+        [from, to],
+      );
+      return rows.map((row) => ({ habitId: row.habit_id, date: row.date }));
+    },
+
+    async setHabitCheck(habitId, date, done) {
+      const message = "Could not save the habit.";
+      await one<HabitRow>(message, "habits", HABIT_COLUMNS, habitId);
+      await write(
+        message,
+        done
+          ? "INSERT OR IGNORE INTO habit_checks (habit_id, date) VALUES (?, ?)"
+          : "DELETE FROM habit_checks WHERE habit_id = ? AND date = ?",
+        [habitId, date],
       );
     },
 
