@@ -30,6 +30,11 @@ export interface ToolCall {
   name: string;
   /** The input as the model wrote it: JSON text, not yet checked. */
   arguments: string;
+  /**
+   * What the provider attached to the call and wants back with it, kept
+   * as is (Gemini's thought signature).
+   */
+  extra?: unknown;
 }
 
 export type ChatMessage =

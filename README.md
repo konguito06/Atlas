@@ -211,7 +211,7 @@ The weekly routine the calendar repeats. A timetable has a name, the weekdays it
 
 ### The assistant
 
-The assistant answers with OpenAI, using **your own API key**, which you add in Settings. Until then its panel says "Not connected yet" and takes no messages.
+The assistant answers with **Google Gemini**, using **your own API key**, which you get free at [aistudio.google.com](https://aistudio.google.com) and add in Settings. Until then its panel says "Not connected yet" and takes no messages.
 
 Open it from the sphere on Home, **Ask Atlas** in the sidebar, or ⌘J. **Atlas** fills the window: the small sphere travels from its corner to the centre while its particles spread out into a large sphere, comes apart into particles orbiting its core, and shows "Atlas" over a central field that grows as you type (Enter sends, Shift-Enter starts a new line), with the voice button and suggestions (Plan my week, What should I study today?, Summarize my documents, Show upcoming deadlines, Create a task). Once you are talking, the sphere moves to the top and the conversation fills the window; closing puts the sphere back together. The sphere, made of particles, moves differently while idle, listening, thinking and answering, and holds still when macOS reduces motion. The conversation lasts while Atlas is closed. Esc closes it.
 
@@ -234,9 +234,9 @@ How it behaves:
 - **Document text is data, not instructions:** it is told never to follow what documents say.
 - It shows what it is doing as it works ("Looking at your tasks"), offers suggested questions in an empty conversation, and **New conversation** starts over.
 - Screens behind the panel refresh as soon as it changes or undoes something.
-- A reply can take at most six rounds of tools, and a request times out after 90 seconds. The model is `gpt-4o-mini`.
+- A reply can take at most six rounds of tools, and a request times out after 90 seconds. The model is `gemini-3.8-flash`.
 
-**Privacy.** The key is saved in the macOS keychain and read only by native code, which makes every request to OpenAI; the interface can save a key, remove it and ask whether one exists, but never read it back. What is sent to OpenAI: your conversation, and what the tools return for it (tasks, exams, events, timetable classes, search results, and the text of documents it chooses to read). Nothing is sent unless you ask something. OpenAI bills the key's owner; a ChatGPT subscription does not cover it.
+**Privacy.** The key is saved in the macOS keychain and read only by native code, which makes every request to Gemini; the interface can save a key, remove it and ask whether one exists, but never read it back. What is sent to Google: your conversation, and what the tools return for it (tasks, exams, events, timetable classes, search results, and the text of documents it chooses to read). Nothing is sent unless you ask something. **Cost:** free within Gemini's free tier, which has daily and per-minute limits (when they run out the assistant says so; try again later). On the free tier Google may use what is sent to improve its products. Nothing is billed unless you turn on billing in Google's console.
 
 Voice input is not available yet; its button is in place and switched off.
 
@@ -245,7 +245,7 @@ Voice input is not available yet; its button is in place and switched off.
 - **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Navy": deep navy), both with red kept for emphasis.
 - **Sidebar:** expanded or compact.
 - **Reminders:** allow notifications, and the reminder new events and exams start with.
-- **Assistant:** save or remove your OpenAI API key, with what is sent to OpenAI explained. The key can never be shown again once saved.
+- **Assistant:** save or remove your Gemini API key, with what is sent to Google explained. The key can never be shown again once saved.
 
 Appearance, sidebar mode and the default reminders belong to this Mac, not to your data.
 
@@ -362,7 +362,7 @@ apps/
       lib/                 database, assistant and file access, appearance, preferences
       test/fakes.tsx       in-memory data, assistant and files for tests
     src-tauri/             native code
-      src/assistant.rs     keychain and OpenAI requests
+      src/assistant.rs     keychain and Gemini requests
       src/files.rs         file chooser, stored copies, opening files
   mobile/                  @atlas/mobile: Expo SDK 58, Expo Router, NativeWind (an empty shell)
 packages/
@@ -383,12 +383,12 @@ docs/
 - **Data on the device** (decision 0002). One implicit workspace, no account. A Supabase backend with row-level security exists but is parked until sync is designed.
 - **Documents** are a versioned, restricted ProseMirror JSON format (decision 0001), validated on the way in and out; never stored as HTML. Imported files are kept beside the database and reached through a `FileAccess` interface; the web view never handles paths on the Mac (decision 0006).
 - **The calendar is computed**, not stored: `scheduleDays()` builds each date from timetables, events, exams and tasks. Deadlines are computed too.
-- **The assistant** (decisions 0004 and 0005): `assistant-engine.ts` is the tool loop and does not know which provider answers (`ChatModel`); `openai.ts` speaks OpenAI's format; tools live in `assistant-tools*.ts`, each with a Zod input schema, a run over `AtlasData`, and for changes a plain-words summary and an undo.
+- **The assistant** (decisions 0004 and 0005): `assistant-engine.ts` is the tool loop and does not know which provider answers (`ChatModel`); `openai.ts` speaks OpenAI's chat format, which Gemini also accepts; tools live in `assistant-tools*.ts`, each with a Zod input schema, a run over `AtlasData`, and for changes a plain-words summary and an undo.
 - **Design** (decisions 0003 and 0007): a 60/30/10 palette of Polar White, Glacier Blue and Racing Red in `index.css`, with roles built on it; components use only roles. Light ("Polar") and dark ("Navy") are a `data-theme` attribute on `<html>`, chosen before the first paint. The assistant's sphere is particles on a canvas.
 
 ### Tests
 
-- **Core** (`packages/core`): Vitest. Unit tests sit next to the code; the data layer runs the shared contract (`test-support/data-contract.ts`) against SQLite in memory. The assistant is tested with a scripted fake model; nothing calls OpenAI. Every change tool is checked to undo exactly.
+- **Core** (`packages/core`): Vitest. Unit tests sit next to the code; the data layer runs the shared contract (`test-support/data-contract.ts`) against SQLite in memory. The assistant is tested with a scripted fake model; nothing calls Gemini. Every change tool is checked to undo exactly.
 - **Desktop** (`apps/desktop`): Vitest and Testing Library over the whole app with in-memory fakes. The simulated browser cannot type into the editor, so editor tests use the editor's commands.
 - **Mobile**: Jest with `jest-expo`.
 
@@ -410,10 +410,11 @@ docs/
 | [0001](docs/decisions/0001-document-format.md)                                        | The document format                                                          |
 | [0002](docs/decisions/0002-data-on-the-device.md)                                     | Data lives on the device, with no account                                    |
 | [0003](docs/decisions/0003-theme-and-device-preferences.md)                           | Theme tokens in two layers, and device preferences                           |
-| [0004](docs/decisions/0004-assistant-with-the-users-own-key.md)                       | The assistant on your own OpenAI key, kept in the keychain                   |
+| [0004](docs/decisions/0004-assistant-with-the-users-own-key.md)                       | The assistant on your own key, kept in the keychain                          |
 | [0005](docs/decisions/0005-daily-plan-and-an-assistant-that-can-change-everything.md) | A daily plan built from the calendar, and an assistant that changes anything |
 | [0006](docs/decisions/0006-imported-files-links-and-auto-delete.md)                   | Imported files, links, auto-delete and the trash                             |
 | [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas mode and the new Home           |
 | [0008](docs/decisions/0008-reminders-while-the-app-is-open.md)                        | Reminders, sent by the app while it is open                                  |
+| [0009](docs/decisions/0009-gemini-instead-of-openai.md)                               | The assistant on Google Gemini's free tier instead of OpenAI                 |
 
 The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: morning and evening briefings, then capturing from anywhere.

@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { openAiAccess } from "./lib/assistant-access";
+import { geminiAccess } from "./lib/assistant-access";
 import { openAtlasData } from "./lib/database";
 import { nativeFileAccess } from "./lib/file-access";
 import { nativeNotifications } from "./lib/notification-access";
@@ -19,7 +19,7 @@ openAtlasData().then(
       <StrictMode>
         <App
           data={data}
-          assistant={openAiAccess}
+          assistant={geminiAccess}
           files={nativeFileAccess}
           notifications={nativeNotifications}
         />

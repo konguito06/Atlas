@@ -562,7 +562,58 @@ test("gives up when the model keeps asking for tools", async () => {
   );
 });
 
-describe("the OpenAI model", () => {
+describe("the chat-completions model (Gemini)", () => {
+  test("hands a call's thought signature back with the call", async () => {
+    const signature = { google: { thought_signature: "abc" } };
+    const send = vi.fn(async (_body: unknown) => ({
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: [
+              {
+                id: "call_1",
+                type: "function",
+                function: { name: "list_exams", arguments: "{}" },
+                extra_content: signature,
+              },
+            ],
+          },
+        },
+      ],
+    }));
+    const model = createOpenAiModel(send, "test-model");
+    const first = await model.complete({
+      system: "",
+      messages: [{ role: "user", text: "Exams?" }],
+      tools: [],
+    });
+    expect(first.toolCalls).toEqual([
+      { id: "call_1", name: "list_exams", arguments: "{}", extra: signature },
+    ]);
+
+    await model.complete({
+      system: "",
+      messages: [
+        { role: "user", text: "Exams?" },
+        { role: "assistant", text: "", toolCalls: first.toolCalls },
+        { role: "tool", toolCallId: "call_1", content: "[]" },
+      ],
+      tools: [],
+    });
+    const body = send.mock.calls[1]?.[0] as {
+      messages: Array<{ tool_calls?: unknown[] }>;
+    };
+    expect(body.messages[2]?.tool_calls).toEqual([
+      {
+        id: "call_1",
+        type: "function",
+        function: { name: "list_exams", arguments: "{}" },
+        extra_content: signature,
+      },
+    ]);
+  });
+
   test("sends the conversation and tools in OpenAI's format and reads the reply", async () => {
     const send = vi.fn(async (_body: unknown) => ({
       choices: [

@@ -1,8 +1,8 @@
-//! The assistant's connection to OpenAI.
+//! The assistant's connection to Google Gemini (decision 0009).
 //!
 //! The API key is stored in the Mac's keychain and read only here. The web
 //! view can save a key, remove it and ask whether one exists, but it can
-//! never read it back: requests to OpenAI are made from this side, to one
+//! never read it back: requests to Gemini are made from this side, to one
 //! fixed address, with the key added on the way out.
 
 use std::time::Duration;
@@ -11,8 +11,9 @@ use keyring::Entry;
 use serde_json::Value;
 
 const KEY_SERVICE: &str = "com.konguito06.atlas";
-const KEY_ACCOUNT: &str = "openai-api-key";
-const OPENAI_URL: &str = "https://api.openai.com/v1/chat/completions";
+const KEY_ACCOUNT: &str = "gemini-api-key";
+/// Gemini's OpenAI-compatible chat endpoint.
+const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
 
 fn key_entry() -> Result<Entry, String> {
@@ -53,28 +54,28 @@ pub fn assistant_remove_key() -> Result<(), String> {
     }
 }
 
-/// Sends one chat request to OpenAI and returns its JSON answer. Errors are
+/// Sends one chat request to Gemini and returns its JSON answer. Errors are
 /// sentences fit to show a person; they never contain the key.
 #[tauri::command]
 pub async fn assistant_complete(body: Value) -> Result<Value, String> {
-    let key = read_key()?
-        .ok_or_else(|| "No OpenAI key is saved. Add one in Settings.".to_string())?;
+    let key =
+        read_key()?.ok_or_else(|| "No Gemini key is saved. Add one in Settings.".to_string())?;
 
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|_| "The request to OpenAI could not be prepared.".to_string())?;
+        .map_err(|_| "The request to Gemini could not be prepared.".to_string())?;
     let response = client
-        .post(OPENAI_URL)
+        .post(GEMINI_URL)
         .bearer_auth(key)
         .json(&body)
         .send()
         .await
         .map_err(|error| {
             if error.is_timeout() {
-                "OpenAI took too long to answer. Try again.".to_string()
+                "Gemini took too long to answer. Try again.".to_string()
             } else {
-                "OpenAI could not be reached. Check the internet connection.".to_string()
+                "Gemini could not be reached. Check the internet connection.".to_string()
             }
         })?;
 
@@ -82,17 +83,23 @@ pub async fn assistant_complete(body: Value) -> Result<Value, String> {
     let payload: Value = response
         .json()
         .await
-        .map_err(|_| "OpenAI's answer could not be read.".to_string())?;
+        .map_err(|_| "Gemini's answer could not be read.".to_string())?;
     if status.is_success() {
         return Ok(payload);
     }
 
+    // Gemini sends its error on its own or as the only item of a list.
+    let message = payload["error"]["message"]
+        .as_str()
+        .or_else(|| payload[0]["error"]["message"].as_str())
+        .unwrap_or_default();
+    let bad_key = message.contains("API key") || message.contains("API_KEY");
     Err(match status.as_u16() {
-        401 => "OpenAI did not accept the key. Check it in Settings.".to_string(),
-        429 => "OpenAI refused the request: the account has no credit left, or is being used too fast.".to_string(),
-        _ => match payload["error"]["message"].as_str() {
-            Some(message) => format!("OpenAI answered with an error: {message}"),
-            None => format!("OpenAI answered with an error ({status})."),
-        },
+        400 | 401 | 403 if bad_key => {
+            "Gemini did not accept the key. Check it in Settings.".to_string()
+        }
+        429 => "Gemini refused the request: the free limit is used up for now, or it is being asked too fast. Try again in a minute.".to_string(),
+        _ if !message.is_empty() => format!("Gemini answered with an error: {message}"),
+        _ => format!("Gemini answered with an error ({status})."),
     })
 }

@@ -190,10 +190,11 @@ function AssistantSettings({ assistant }: { assistant: AssistantConnection }) {
     <section aria-label="Assistant" className="mt-12">
       <h2 className="font-heading text-xl">Assistant</h2>
       <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        The assistant uses OpenAI with your own API key, from
-        platform.openai.com. OpenAI charges for its use separately from any
-        ChatGPT plan. What you ask, and the tasks, schedule and document text
-        needed to answer it, are sent to OpenAI.
+        The assistant uses Google Gemini with your own API key, which you get
+        free at aistudio.google.com. The free tier has daily limits, and Google
+        may use what is sent on it to improve its products. What you ask, and
+        the tasks, schedule and document text needed to answer it, are sent to
+        Google.
       </p>
 
       <div className="mt-5 border-y border-border py-5">
@@ -215,17 +216,17 @@ function AssistantSettings({ assistant }: { assistant: AssistantConnection }) {
           </div>
         ) : (
           <form onSubmit={handleSave} className="grid gap-2">
-            <label htmlFor="openai-key" className="text-sm font-medium">
-              OpenAI API key
+            <label htmlFor="gemini-key" className="text-sm font-medium">
+              Gemini API key
             </label>
             <div className="flex gap-2">
               <Input
-                id="openai-key"
+                id="gemini-key"
                 type="password"
                 value={key}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="sk-…"
+                placeholder="AIza…"
                 onChange={(event) => setKey(event.target.value)}
               />
               <Button

@@ -1,6 +1,6 @@
 # 0004: The assistant runs on the user's own OpenAI key, kept in the keychain
 
-Status: accepted, 2026-11-15. What the assistant may change was widened by decision 0005 on 2026-12-05; the rest stands.
+Status: accepted, 2026-11-15. What the assistant may change was widened by decision 0005 on 2026-12-05, and the provider became Google Gemini by decision 0009 on 2026-12-06; how the key is kept and used stands.
 
 ## Context
 

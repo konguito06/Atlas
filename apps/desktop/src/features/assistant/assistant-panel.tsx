@@ -520,8 +520,8 @@ function AtlasAiMode({
           {!connected && (
             <div className="mt-5 grid justify-items-center gap-3 text-center">
               <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-                The assistant is not connected. It uses OpenAI with your own API
-                key, which you add in Settings.
+                The assistant is not connected. It uses Google Gemini with your
+                own API key, which you add in Settings.
               </p>
               <Button variant="outline" onClick={onOpenSettings}>
                 Open Settings

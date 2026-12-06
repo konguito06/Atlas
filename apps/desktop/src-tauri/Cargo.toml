@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 # The assistant: the API key lives in the Mac's keychain and requests to
-# OpenAI are made from here, so the key never reaches the web view.
+# Gemini are made from here, so the key never reaches the web view.
 keyring = { version = "3", features = ["apple-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde_json = "1"

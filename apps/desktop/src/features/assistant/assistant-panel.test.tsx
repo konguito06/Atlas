@@ -89,7 +89,7 @@ test("with no key saved, the panel says so, takes no message and leads to Settin
   expect(panel.getByRole("status").textContent).toBe("Not connected yet.");
   expect(
     panel.getByText(
-      "The assistant is not connected. It uses OpenAI with your own API key, which you add in Settings.",
+      "The assistant is not connected. It uses Google Gemini with your own API key, which you add in Settings.",
     ),
   ).toBeDefined();
   expect(
@@ -253,7 +253,7 @@ test("saving a key in Settings connects the assistant", async () => {
   renderApp(createFakeData(), access);
   const settings = await openSettings();
 
-  fireEvent.change(settings.getByLabelText("OpenAI API key"), {
+  fireEvent.change(settings.getByLabelText("Gemini API key"), {
     target: { value: "sk-test" },
   });
   fireEvent.click(settings.getByRole("button", { name: "Save key" }));
@@ -278,7 +278,7 @@ test("a key that cannot be saved says so", async () => {
   );
   const settings = await openSettings();
 
-  fireEvent.change(settings.getByLabelText("OpenAI API key"), {
+  fireEvent.change(settings.getByLabelText("Gemini API key"), {
     target: { value: "sk-test" },
   });
   fireEvent.click(settings.getByRole("button", { name: "Save key" }));
@@ -296,16 +296,16 @@ test("removing the key disconnects the assistant", async () => {
 
   fireEvent.click(await settings.findByRole("button", { name: "Remove key" }));
 
-  expect(await settings.findByLabelText("OpenAI API key")).toBeDefined();
+  expect(await settings.findByLabelText("Gemini API key")).toBeDefined();
   expect(access.savedKey).toBeUndefined();
 });
 
-test("Settings says what is sent to OpenAI", async () => {
+test("Settings says what is sent to Google", async () => {
   renderApp(createFakeData());
 
   const settings = await openSettings();
 
-  expect(settings.getByText(/are sent to OpenAI\./)).toBeDefined();
+  expect(settings.getByText(/are sent to Google\./)).toBeDefined();
 });
 
 test("a suggested question is asked with one click", async () => {

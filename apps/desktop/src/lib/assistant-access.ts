@@ -20,8 +20,8 @@ async function native<Result>(
   }
 }
 
-/** The assistant on this Mac: OpenAI, with the key in the keychain. */
-export const openAiAccess: AssistantAccess = {
+/** The assistant on this Mac: Google Gemini, with the key in the keychain. */
+export const geminiAccess: AssistantAccess = {
   hasKey: () => native<boolean>("assistant_has_key"),
   saveKey: (key) => native("assistant_save_key", { key }),
   removeKey: () => native("assistant_remove_key"),

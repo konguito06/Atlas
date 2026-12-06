@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { ChatMessage, ChatModel } from "./assistant-engine";
 
-// OpenAI's chat format, as one ChatModel. It only shapes the request and
-// reads the response; `send` does the actual call, wherever the key is kept
-// (on desktop, in native code, so the key never reaches the web view).
+// OpenAI's chat-completions format, as one ChatModel. Google Gemini speaks
+// it too, and Gemini is what the assistant uses (decision 0009). It only
+// shapes the request and reads the response; `send` does the actual call,
+// wherever the key is kept (on desktop, in native code, so the key never
+// reaches the web view).
 
 /** The model the assistant asks for. Change it here to use another. */
-export const OPENAI_MODEL = "gpt-4o-mini";
+export const ASSISTANT_MODEL = "gemini-3.8-flash";
 
 const responseSchema = z.object({
   choices: z
@@ -19,6 +21,7 @@ const responseSchema = z.object({
               z.object({
                 id: z.string(),
                 function: z.object({ name: z.string(), arguments: z.string() }),
+                extra_content: z.unknown().optional(),
               }),
             )
             .nullish(),
@@ -44,6 +47,8 @@ function toOpenAiMessage(message: ChatMessage) {
         id: call.id,
         type: "function",
         function: { name: call.name, arguments: call.arguments },
+        // Gemini refuses a tool result unless the call's signature comes back.
+        ...(call.extra === undefined ? {} : { extra_content: call.extra }),
       })),
     };
   }
@@ -51,12 +56,12 @@ function toOpenAiMessage(message: ChatMessage) {
 }
 
 /**
- * @param send Posts a chat-completions body to OpenAI and resolves to the
+ * @param send Posts a chat-completions body to the provider and resolves to the
  *   parsed JSON response, or rejects with a message fit to show a person.
  */
 export function createOpenAiModel(
   send: (body: unknown) => Promise<unknown>,
-  model: string = OPENAI_MODEL,
+  model: string = ASSISTANT_MODEL,
 ): ChatModel {
   return {
     async complete({ system, messages, tools }) {
@@ -87,6 +92,9 @@ export function createOpenAiModel(
           id: call.id,
           name: call.function.name,
           arguments: call.function.arguments,
+          ...(call.extra_content === undefined
+            ? {}
+            : { extra: call.extra_content }),
         })),
       };
     },
