@@ -105,6 +105,11 @@ function WorkspaceLayout({
   // Kept here, so the conversation lasts while Atlas is closed.
   const conversation = useAssistantConversation(connection.engine);
   const [atlasAi, setAtlasAi] = useState<{ from?: DOMRect }>();
+  // Opens Atlas with a request from a screen, such as planning the day.
+  function askAtlas(request: string) {
+    setAtlasAi({});
+    void conversation.send(request);
+  }
   useTrashCleanup(data, workspace.id, files);
   useAutoTrash(data, workspace.id);
   useReminders(data, workspace.id, notifications);
@@ -176,6 +181,7 @@ function WorkspaceLayout({
                 onOpenDocument={(documentId) =>
                   go({ page: "documents", documentId })
                 }
+                onAskAtlas={conversation.connected ? askAtlas : undefined}
               />
             )}
             {page === "tasks" && (
@@ -197,10 +203,7 @@ function WorkspaceLayout({
                 initialArea={place.scheduleArea}
                 initialDate={place.date}
                 initialEventId={place.eventId}
-                onAskAtlas={(request) => {
-                  setAtlasAi({});
-                  void conversation.send(request);
-                }}
+                onAskAtlas={conversation.connected ? askAtlas : undefined}
                 onOpenDocument={(documentId) =>
                   go({ page: "documents", documentId })
                 }

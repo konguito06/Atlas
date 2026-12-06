@@ -3,7 +3,12 @@ import { createMemoryDatabase } from "../test-support/node-sqlite";
 import type { ToolContext } from "./assistant-tool";
 import { ASSISTANT_TOOLS } from "./assistant-tools";
 import type { AtlasData } from "./data";
-import { describeDueDate, formatLocalDate } from "./dates";
+import {
+  addDays,
+  describeDueDate,
+  formatLocalDate,
+  toLocalDate,
+} from "./dates";
 import { documentToPlainText, parseDocument } from "./document";
 import { markdownToDocument } from "./document-markdown";
 import { createLocalAtlasData, LOCAL_WORKSPACE } from "./local/local-data";
@@ -726,6 +731,7 @@ describe("undo", () => {
     ["update_task", { id: "t1", reminder: 60 }],
     ["update_event", { id: "e1", reminder: null }],
     ["update_event", { id: "e1", taskId: "t1" }],
+    ["move_tasks", { taskIds: ["t1", "t4"], dueDate: "2026-11-21" }],
     [
       "plan_time_blocks",
       {
@@ -1249,3 +1255,81 @@ describe("planning", () => {
 function tool(name: string) {
   return toolNamed(name);
 }
+
+describe("briefings", () => {
+  test("a day's review holds what got done, what was left and its blocks", async () => {
+    // Finishing stamps the real clock, so the review is of the real today.
+    const now = toLocalDate(new Date());
+    const yesterday = addDays(now, -1);
+    await addTask("done", "Read chapter 3", { dueDate: now });
+    await addTask("late", "Essay", { dueDate: yesterday, priority: "high" });
+    await addTask("today", "Email tutor", { dueDate: now });
+    await addTask("later", "Revise", { dueDate: addDays(now, 3) });
+    await data.updateTask("done", { status: "done" });
+    await data.createEvent({
+      id: "block",
+      workspaceId,
+      title: "Read chapter 3",
+      date: now,
+      startMinute: 540,
+      endMinute: 600,
+      location: "",
+      notes: "",
+      color: "blue",
+      taskId: "done",
+    });
+
+    const tool = toolNamed("review_day");
+    expect(
+      await tool.run(tool.input.parse({}), { ...context, today: now }),
+    ).toEqual({
+      date: now,
+      day: formatLocalDate(now, now),
+      finished: [{ id: "done", title: "Read chapter 3" }],
+      stillOpen: [
+        {
+          id: "late",
+          title: "Essay",
+          due: yesterday,
+          overdue: true,
+          priority: "high",
+        },
+        {
+          id: "today",
+          title: "Email tutor",
+          due: now,
+          overdue: false,
+          priority: undefined,
+        },
+      ],
+      blocks: [
+        {
+          title: "Read chapter 3",
+          time: "09:00–10:00",
+          forTask: "Read chapter 3",
+          taskDone: true,
+          forExam: undefined,
+        },
+      ],
+    });
+  });
+
+  test("what was left moves to another day as one change", async () => {
+    await addTask("a", "Essay", { dueDate: "2026-11-12", dueTime: "17:00" });
+    await addTask("b", "Email tutor", { dueDate: "2026-11-13" });
+
+    expect(
+      await summary("move_tasks", {
+        taskIds: ["a", "b"],
+        dueDate: "2026-11-14",
+      }),
+    ).toBe(
+      `Move 2 tasks to ${formatLocalDate("2026-11-14", today)}: “Essay”, “Email tutor”`,
+    );
+    await run("move_tasks", { taskIds: ["a", "b"], dueDate: "2026-11-14" });
+    expect(await data.listTasks(workspaceId)).toMatchObject([
+      { id: "a", dueDate: "2026-11-14", dueTime: "17:00" },
+      { id: "b", dueDate: "2026-11-14" },
+    ]);
+  });
+});

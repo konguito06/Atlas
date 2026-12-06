@@ -1,5 +1,16 @@
-import type { Task, Timetable, TimetableEntry } from "@atlas/core";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type {
+  AssistantEngine,
+  Task,
+  Timetable,
+  TimetableEntry,
+} from "@atlas/core";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   createFakeData,
@@ -373,4 +384,42 @@ test("with no projects, says so", async () => {
   renderApp(createFakeData());
 
   expect(await screen.findByText("No projects yet.")).toBeDefined();
+});
+
+test("the briefing asks Atlas for the day's briefing, and after 15:00 the evening review", async () => {
+  const asked: string[] = [];
+  const engine: AssistantEngine = {
+    async reply(conversation, { onText }) {
+      asked.push(conversation.at(-1)?.text ?? "");
+      onText("Here is your day.");
+    },
+  };
+  renderApp(createFakeData(), engine);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Today's briefing" }),
+  );
+  const atlas = within(await screen.findByRole("dialog", { name: "Atlas" }));
+  expect(await atlas.findByText("Here is your day.")).toBeDefined();
+  expect(asked).toEqual([
+    "Give me my briefing for today, Friday, 13 November.",
+  ]);
+  cleanup();
+
+  vi.setSystemTime(new Date(2026, 10, 13, 18, 0));
+  renderApp(createFakeData(), engine);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Evening review" }),
+  );
+  await waitFor(() =>
+    expect(asked.at(-1)).toBe(
+      "Give me my evening review for today, Friday, 13 November.",
+    ),
+  );
+});
+
+test("without the assistant there is no briefing button", async () => {
+  renderApp(createFakeData());
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.queryByRole("button", { name: "Today's briefing" })).toBeNull();
 });

@@ -5,6 +5,7 @@ import {
   type ToolContext,
   tool,
 } from "./assistant-tool";
+import { BRIEFING_TOOLS } from "./assistant-tools-briefing";
 import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
 import { PLANNING_TOOLS } from "./assistant-tools-planning";
 import { SCHEDULE_TOOLS } from "./assistant-tools-schedule";
@@ -260,4 +261,5 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   ...TASK_TOOLS,
   ...SCHEDULE_TOOLS,
   ...PLANNING_TOOLS,
+  ...BRIEFING_TOOLS,
 ];

@@ -45,8 +45,10 @@ import {
   GraduationCap,
   Layers,
   type LucideIcon,
+  Moon,
   Plus,
   Sparkles,
+  Sunrise,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -85,7 +87,12 @@ interface TodayViewProps {
   onOpenExams: () => void;
   /** Jumps to the weekly timetable inside Schedule. */
   onOpenTimetable: () => void;
+  /** Opens Atlas with a request; left out where there is no assistant. */
+  onAskAtlas?: (request: string) => void;
 }
+
+/** Until 15:00 the briefing looks ahead; after it, back over the day. */
+const EVENING_FROM = 15 * 60;
 
 /**
  * Home: what is happening today and this week, with the assistant's sphere.
@@ -101,6 +108,7 @@ export function TodayView({
   onOpenDocument,
   onOpenExams,
   onOpenTimetable,
+  onAskAtlas,
 }: TodayViewProps) {
   const now = useNow(5_000);
   const today = toLocalDate(now);
@@ -121,6 +129,7 @@ export function TodayView({
   const [captureError, setCaptureError] = useState<string>();
 
   const allTasks = tasks.data ?? [];
+  const evening = minutesOfDay(now) >= EVENING_FROM;
   const entries = todaysEntries(timetables.data ?? [], allEntries.entries, now);
   const soon = tasksDueSoon(allTasks, today);
   const todayTasks = [...soon.overdue, ...soon.today];
@@ -252,6 +261,26 @@ export function TodayView({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-5">
+          {onAskAtlas && (
+            <Button
+              size="sm"
+              onClick={() => {
+                const day = `${weekdayFormat.format(now)}, ${dateFormat.format(now)}`;
+                onAskAtlas(
+                  evening
+                    ? `Give me my evening review for today, ${day}.`
+                    : `Give me my briefing for today, ${day}.`,
+                );
+              }}
+            >
+              {evening ? (
+                <Moon data-icon="inline-start" />
+              ) : (
+                <Sunrise data-icon="inline-start" />
+              )}
+              {evening ? "Evening review" : "Today's briefing"}
+            </Button>
+          )}
           <div className="hidden gap-2 md:flex">
             <Button
               variant="outline"
