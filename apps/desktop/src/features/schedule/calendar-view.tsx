@@ -24,6 +24,7 @@ import { useNow } from "@/lib/use-now";
 import { EventDialog, type EventStart } from "./event-dialog";
 import { MonthGrid } from "./month-grid";
 import { TimeGrid } from "./time-grid";
+import { useMoveEvent } from "./use-move-event";
 
 const VIEW_OPTIONS = [
   { value: "day", label: "Day" },
@@ -72,12 +73,14 @@ export function CalendarView({
   const events = useEvents(data, workspaceId);
   const exams = useExams(data, workspaceId);
   const tasks = useTasks(data, workspaceId);
+  const moving = useMoveEvent(data, workspaceId);
   const error =
     timetables.error ??
     allEntries.error ??
     events.error ??
     exams.error ??
-    tasks.error;
+    tasks.error ??
+    moving.error;
 
   const dates = datesInView(view, date);
   const days = scheduleDays(
@@ -174,6 +177,7 @@ export function CalendarView({
               setEditingId(event.id);
               setEditingDate(event.date);
             }}
+            onMoveEvent={(event, to) => void moving.move(event, to)}
           />
         )}
       </div>

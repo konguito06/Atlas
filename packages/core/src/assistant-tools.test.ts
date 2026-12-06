@@ -725,6 +725,17 @@ describe("undo", () => {
     ["complete_task", { id: "t4" }],
     ["update_task", { id: "t1", reminder: 60 }],
     ["update_event", { id: "e1", reminder: null }],
+    ["update_event", { id: "e1", taskId: "t1" }],
+    [
+      "create_event",
+      {
+        title: "Revise",
+        date: "2026-11-15",
+        startTime: "10:00",
+        endTime: "11:00",
+        examId: "x1",
+      },
+    ],
     ["update_exam", { id: "x1", reminder: 2880 }],
     ["create_exam", { subject: "Physics", date: "2026-12-12", reminder: 1440 }],
     ["update_task", { id: "t4", status: "done", title: "Rubbish" }],
@@ -1043,4 +1054,31 @@ test("reminders are set and described when the assistant adds or changes things"
   expect(
     await summary("update_task", { id: task?.id ?? "", reminder: null }),
   ).toBe("Change “Rent”: remove its reminder");
+});
+
+test("a time block is described with what it is for", async () => {
+  await addTask("essay", "Essay");
+  expect(
+    await summary("create_event", {
+      title: "Essay",
+      date: "2026-11-20",
+      startTime: "14:00",
+      endTime: "15:00",
+      taskId: "essay",
+    }),
+  ).toBe(
+    `Add the event “Essay” on ${day("2026-11-20")}, 14:00 to 15:00, for the task “Essay”`,
+  );
+  await run("create_event", {
+    title: "Essay",
+    date: "2026-11-20",
+    startTime: "14:00",
+    endTime: "15:00",
+    taskId: "essay",
+  });
+  const days = (await run("get_schedule", {
+    from: "2026-11-20",
+    to: "2026-11-20",
+  })) as Array<{ timed: Array<{ forTaskId?: string }> }>;
+  expect(days[0]?.timed[0]?.forTaskId).toBe("essay");
 });

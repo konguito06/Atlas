@@ -77,6 +77,8 @@ interface EventRow {
   color: string;
   repeat: string | null;
   reminder: number | null;
+  task_id: string | null;
+  exam_id: string | null;
   created_at: string;
 }
 
@@ -122,7 +124,7 @@ const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
   "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, repeat_of, reminder, completed_at, created_at";
 const EVENT_COLUMNS =
-  "id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, created_at";
+  "id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, task_id, exam_id, created_at";
 const EXAM_COLUMNS =
   "id, subject, date, time, location, notes, reminder, created_at";
 const PROJECT_COLUMNS = "id, name, color";
@@ -190,6 +192,8 @@ function toEvent(row: EventRow): CalendarEvent {
     color: row.color as TimetableColor,
     ...(row.repeat ? { repeat: JSON.parse(row.repeat) as EventRepeat } : {}),
     ...(row.reminder !== null ? { reminder: row.reminder } : {}),
+    ...(row.task_id ? { taskId: row.task_id } : {}),
+    ...(row.exam_id ? { examId: row.exam_id } : {}),
     createdAt: row.created_at,
   };
 }
@@ -808,6 +812,12 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         "DELETE FROM document_links WHERE kind = 'task' AND (target_id = ? OR target_id IN (SELECT id FROM tasks WHERE parent_id = ?))",
         [id, id],
       );
+      // Time blocks for it are kept, no longer linked.
+      await write(
+        message,
+        "UPDATE events SET task_id = NULL WHERE task_id = ? OR task_id IN (SELECT id FROM tasks WHERE parent_id = ?)",
+        [id, id],
+      );
       await write(message, "DELETE FROM tasks WHERE parent_id = ?", [id]);
       await write(message, "DELETE FROM tasks WHERE id = ?", [id]);
     },
@@ -821,10 +831,12 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
 
     async createEvent({ id, workspaceId: _workspaceId, ...draft }) {
       const message = "Could not add the event.";
+      if (draft.taskId) await one(message, "tasks", "id", draft.taskId);
+      if (draft.examId) await one(message, "exams", "id", draft.examId);
       const timestamp = now();
       await write(
         message,
-        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, task_id, exam_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.title,
@@ -836,6 +848,8 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.color,
           draft.repeat ? JSON.stringify(draft.repeat) : null,
           draft.reminder ?? null,
+          draft.taskId ?? null,
+          draft.examId ?? null,
           timestamp,
           timestamp,
         ],
@@ -845,12 +859,16 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
 
     async updateEvent(id, draft) {
       const message = "Could not save the event.";
+      if (draft.taskId) await one(message, "tasks", "id", draft.taskId);
+      if (draft.examId) await one(message, "exams", "id", draft.examId);
       await write(
         message,
         // Leaving repeat out keeps it; null makes the event a single one.
         `UPDATE events SET title = ?, date = ?, start_minute = ?, end_minute = ?, location = ?, notes = ?, color = ?,${
           draft.repeat === undefined ? "" : " repeat = ?,"
-        }${draft.reminder === undefined ? "" : " reminder = ?,"} updated_at = ? WHERE id = ?`,
+        }${draft.reminder === undefined ? "" : " reminder = ?,"}${
+          draft.taskId === undefined ? "" : " task_id = ?,"
+        }${draft.examId === undefined ? "" : " exam_id = ?,"} updated_at = ? WHERE id = ?`,
         [
           draft.title,
           draft.date,
@@ -863,6 +881,8 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
             ? []
             : [draft.repeat ? JSON.stringify(draft.repeat) : null]),
           ...(draft.reminder === undefined ? [] : [draft.reminder]),
+          ...(draft.taskId === undefined ? [] : [draft.taskId]),
+          ...(draft.examId === undefined ? [] : [draft.examId]),
           now(),
           id,
         ],
@@ -937,6 +957,11 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       await write(
         message,
         "DELETE FROM document_links WHERE kind = 'exam' AND target_id = ?",
+        [id],
+      );
+      await write(
+        message,
+        "UPDATE events SET exam_id = NULL WHERE exam_id = ?",
         [id],
       );
       await write(

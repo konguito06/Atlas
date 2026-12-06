@@ -240,6 +240,8 @@ export function eventDraftOf(event: CalendarEvent): CalendarEventDraft {
     color,
     repeat: event.repeat ?? null,
     reminder: event.reminder ?? null,
+    taskId: event.taskId ?? null,
+    examId: event.examId ?? null,
   };
 }
 

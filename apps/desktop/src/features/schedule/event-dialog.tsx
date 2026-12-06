@@ -12,8 +12,11 @@ import {
   TIMETABLE_COLORS,
   type TimetableColor,
   timeToMinutes,
+  toLocalDate,
   useCreateEvent,
   useDeleteEvent,
+  useExams,
+  useTasks,
   useUpdateEvent,
   validateEvent,
 } from "@atlas/core";
@@ -28,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
@@ -76,6 +80,7 @@ export function EventDialog({
     ends: useId(),
     location: useId(),
     notes: useId(),
+    purpose: useId(),
   };
   const create = useCreateEvent(data, workspaceId);
   const update = useUpdateEvent(data, workspaceId);
@@ -95,6 +100,26 @@ export function EventDialog({
       : null,
   );
   const series = event?.repeat ? event : undefined;
+  // A block is time set aside for a task or an exam: "task:<id>" or
+  // "exam:<id>", or "" for an event of its own.
+  const [purpose, setPurpose] = useState(
+    event?.taskId
+      ? `task:${event.taskId}`
+      : event?.examId
+        ? `exam:${event.examId}`
+        : "",
+  );
+  const tasks = useTasks(data, workspaceId);
+  const exams = useExams(data, workspaceId);
+  const today = toLocalDate(new Date());
+  const taskChoices = (tasks.data ?? []).filter(
+    (task) =>
+      (task.parentId === null && task.status !== "done") ||
+      task.id === event?.taskId,
+  );
+  const examChoices = (exams.data ?? []).filter(
+    (exam) => exam.date >= today || exam.id === event?.examId,
+  );
   const [reminderDefault] = useReminderDefault("event");
   const [reminder, setReminder] = useState<number | null>(
     event ? (event.reminder ?? null) : reminderDefault,
@@ -136,6 +161,8 @@ export function EventDialog({
         ? { ...repeat, skipped: event?.repeat?.skipped ?? [] }
         : null,
       reminder,
+      taskId: purpose.startsWith("task:") ? purpose.slice(5) : null,
+      examId: purpose.startsWith("exam:") ? purpose.slice(5) : null,
     });
     if (!result.ok) {
       setError(result.message);
@@ -302,6 +329,37 @@ export function EventDialog({
           />
 
           <ReminderField value={reminder} onChange={setReminder} />
+
+          {(taskChoices.length > 0 || examChoices.length > 0) && (
+            <div className="grid gap-1.5">
+              <Label htmlFor={ids.purpose}>For (optional)</Label>
+              <NativeSelect
+                id={ids.purpose}
+                value={purpose}
+                onChange={(changed) => setPurpose(changed.target.value)}
+              >
+                <option value="">Nothing in particular</option>
+                {taskChoices.length > 0 && (
+                  <optgroup label="Tasks">
+                    {taskChoices.map((task) => (
+                      <option key={task.id} value={`task:${task.id}`}>
+                        {task.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {examChoices.length > 0 && (
+                  <optgroup label="Exams">
+                    {examChoices.map((exam) => (
+                      <option key={exam.id} value={`exam:${exam.id}`}>
+                        {exam.subject}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </NativeSelect>
+            </div>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor={ids.notes}>Notes (optional)</Label>

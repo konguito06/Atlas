@@ -7,11 +7,33 @@ import {
   type ScheduleDay,
   weekdayName,
 } from "@atlas/core";
+import { useEffect, useRef, useState } from "react";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { cn } from "@/lib/utils";
 import { DayChip, spokenTimes } from "./day-items";
 
 const HOUR_HEIGHT = 48;
+/** Dragging moves and resizes in steps of this many minutes. */
+const SNAP = 15;
+
+/** Where a dragged event would go: its date and times. */
+export interface EventMove {
+  date: string;
+  startMinute: number;
+  endMinute: number;
+}
+
+interface Drag {
+  event: CalendarEvent;
+  mode: "move" | "resize";
+  /** Where the pointer went down, and the event's place then. */
+  x: number;
+  y: number;
+  from: EventMove;
+  /** Where it would go now. */
+  to: EventMove;
+  moved: boolean;
+}
 
 interface TimeGridProps {
   /** One column per day: one for the day view, seven for the week. */
@@ -22,6 +44,11 @@ interface TimeGridProps {
   onOpenDay?: (date: string) => void;
   onAddAt: (date: string, hour: number) => void;
   onOpenEvent: (event: CalendarEvent) => void;
+  /**
+   * Moves or resizes a timed event that was dragged. Left out, events
+   * cannot be dragged.
+   */
+  onMoveEvent?: (event: CalendarEvent, to: EventMove) => void;
 }
 
 /** Days as columns and hours as rows, with everything timed placed by time. */
@@ -32,7 +59,101 @@ export function TimeGrid({
   onOpenDay,
   onAddAt,
   onOpenEvent,
+  onMoveEvent,
 }: TimeGridProps) {
+  const [drag, setDrag] = useState<Drag>();
+  // A drag ends with a click on the event; that click must not open it.
+  const dragged = useRef(false);
+
+  useEffect(() => {
+    if (!drag) return;
+    const current = drag;
+    function move(pointer: PointerEvent) {
+      const dx = pointer.clientX - current.x;
+      const dy = pointer.clientY - current.y;
+      const delta = Math.round(((dy / HOUR_HEIGHT) * 60) / SNAP) * SNAP;
+      const length = current.from.endMinute - current.from.startMinute;
+      let to: EventMove;
+      if (current.mode === "resize") {
+        to = {
+          ...current.from,
+          endMinute: Math.min(
+            1440,
+            Math.max(
+              current.from.startMinute + SNAP,
+              current.from.endMinute + delta,
+            ),
+          ),
+        };
+      } else {
+        const startMinute = Math.min(
+          1440 - length,
+          Math.max(0, current.from.startMinute + delta),
+        );
+        // The day under the pointer, in a week.
+        const column = (
+          document.elementsFromPoint?.(pointer.clientX, pointer.clientY) ?? []
+        ).find(
+          (element) => element instanceof HTMLElement && element.dataset.date,
+        );
+        const date =
+          (column instanceof HTMLElement && column.dataset.date) ||
+          current.from.date;
+        to = { date, startMinute, endMinute: startMinute + length };
+      }
+      setDrag({
+        ...current,
+        to,
+        moved: current.moved || Math.abs(dx) > 4 || Math.abs(dy) > 4,
+      });
+    }
+    function end() {
+      if (current.moved) {
+        dragged.current = true;
+        const { to, from } = current;
+        if (
+          to.date !== from.date ||
+          to.startMinute !== from.startMinute ||
+          to.endMinute !== from.endMinute
+        ) {
+          onMoveEvent?.(current.event, to);
+        }
+      }
+      setDrag(undefined);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+    };
+  }, [drag, onMoveEvent]);
+
+  function startDrag(
+    pointer: React.PointerEvent,
+    event: CalendarEvent,
+    mode: Drag["mode"],
+  ) {
+    if (!onMoveEvent || pointer.button !== 0 || event.startMinute === null) {
+      return;
+    }
+    if (mode === "resize") pointer.stopPropagation();
+    const from = {
+      date: event.date,
+      startMinute: event.startMinute,
+      endMinute: event.endMinute ?? event.startMinute + 60,
+    };
+    dragged.current = false;
+    setDrag({
+      event,
+      mode,
+      x: pointer.clientX,
+      y: pointer.clientY,
+      from,
+      to: from,
+      moved: false,
+    });
+  }
   const firstMinute = startHour * 60;
   const lastMinute = endHour * 60;
   const hours = Array.from(
@@ -130,7 +251,11 @@ export function TimeGrid({
           return (
             <div
               key={day.date}
-              className="relative border-b border-l border-border last:border-r"
+              data-date={day.date}
+              className={cn(
+                "relative border-b border-l border-border last:border-r",
+                drag?.moved && "select-none",
+              )}
               style={{ height }}
             >
               {hours.map((hour) => (
@@ -173,10 +298,18 @@ export function TimeGrid({
                     "flex h-full w-full flex-col justify-start overflow-hidden rounded-md border px-1.5 py-1 text-left text-xs",
                     ENTRY_COLORS[item.color].block,
                   );
+                  const isDragged =
+                    drag?.moved &&
+                    item.kind === "event" &&
+                    drag.event.id === item.event.id &&
+                    drag.from.date === day.date;
                   return (
                     <li
                       key={`${item.kind}-${item.id}`}
-                      className="pointer-events-auto absolute"
+                      className={cn(
+                        "pointer-events-auto absolute",
+                        isDragged && "opacity-35",
+                      )}
                       style={{
                         top: top + 1,
                         height: bottom - top - 2,
@@ -188,10 +321,20 @@ export function TimeGrid({
                         <button
                           type="button"
                           aria-label={`${item.title}, ${spokenTimes(item)}`}
-                          onClick={() => onOpenEvent(item.event)}
+                          onPointerDown={(pointer) =>
+                            startDrag(pointer, item.event, "move")
+                          }
+                          onClick={() => {
+                            if (dragged.current) {
+                              dragged.current = false;
+                              return;
+                            }
+                            onOpenEvent(item.event);
+                          }}
                           className={cn(
                             block,
                             "outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                            onMoveEvent && "touch-none",
                           )}
                         >
                           {content}
@@ -205,10 +348,46 @@ export function TimeGrid({
                           {content}
                         </div>
                       )}
+                      {item.kind === "event" && onMoveEvent && (
+                        // Dragging the bottom edge changes when it ends.
+                        <span
+                          aria-hidden="true"
+                          onPointerDown={(pointer) =>
+                            startDrag(pointer, item.event, "resize")
+                          }
+                          className="absolute inset-x-1 bottom-0 h-2 cursor-ns-resize touch-none"
+                        />
+                      )}
                     </li>
                   );
                 })}
               </ul>
+
+              {drag?.moved && drag.to.date === day.date && (
+                // Where the dragged event would land.
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute inset-x-0.5 z-[2] flex flex-col overflow-hidden rounded-md border px-1.5 py-1 text-xs shadow-card",
+                    ENTRY_COLORS[drag.event.color].block,
+                  )}
+                  style={{
+                    top: offset(Math.max(drag.to.startMinute, firstMinute)) + 1,
+                    height:
+                      offset(Math.min(drag.to.endMinute, lastMinute)) -
+                      offset(Math.max(drag.to.startMinute, firstMinute)) -
+                      2,
+                  }}
+                >
+                  <span className="truncate font-medium">
+                    {drag.event.title}
+                  </span>
+                  <span className="tabular-nums opacity-75">
+                    {minutesToTime(drag.to.startMinute)}–
+                    {minutesToTime(drag.to.endMinute)}
+                  </span>
+                </div>
+              )}
 
               {day.isToday &&
                 nowMinute >= firstMinute &&

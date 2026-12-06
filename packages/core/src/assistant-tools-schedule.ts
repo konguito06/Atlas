@@ -9,6 +9,8 @@ import {
   eventDraftOf,
   findEntry,
   findEvent,
+  findExam,
+  findTask,
   findTimetable,
   id,
   linksTo,
@@ -73,17 +75,40 @@ export const SCHEDULE_TOOLS = [
       color: color.optional(),
       repeat: repeatInput.optional(),
       reminder: reminderInput.optional(),
+      taskId: id
+        .optional()
+        .describe("Makes it a time block for this task (from list_tasks)"),
+      examId: id
+        .optional()
+        .describe(
+          "Makes it a time block to study for this exam (from list_exams)",
+        ),
     }),
-    summary: (
-      { title, date: on, startTime, endTime: end, repeat, reminder },
-      { today },
+    summary: async (
+      {
+        title,
+        date: on,
+        startTime,
+        endTime: end,
+        repeat,
+        reminder,
+        taskId,
+        examId,
+      },
+      context,
     ) =>
-      `Add the event ${quoted(title)} on ${formatLocalDate(on, today)}, ${
+      `Add the event ${quoted(title)} on ${formatLocalDate(on, context.today)}, ${
         startTime && end ? `${startTime} to ${end}` : "all day"
-      }${repeat ? `, repeating ${lowerFirst(describeRepeat(on, ruleOf(repeat), today))}` : ""}${
+      }${repeat ? `, repeating ${lowerFirst(describeRepeat(on, ruleOf(repeat), context.today))}` : ""}${
         reminder != null
           ? `, reminding you ${lowerFirst(describeReminder(reminder))}`
           : ""
+      }${
+        taskId
+          ? `, for the task ${quoted((await findTask(context, taskId)).title)}`
+          : examId
+            ? `, to study for ${quoted((await findExam(context, examId)).subject)}`
+            : ""
       }`,
     async run(input, context) {
       const checked = validateEvent({
@@ -96,6 +121,8 @@ export const SCHEDULE_TOOLS = [
         color: input.color ?? "blue",
         repeat: input.repeat ? { ...ruleOf(input.repeat), skipped: [] } : null,
         reminder: input.reminder ?? null,
+        taskId: input.taskId ?? null,
+        examId: input.examId ?? null,
       });
       if (!checked.ok) throw new Error(checked.message);
       const created = await context.data.createEvent({
@@ -126,6 +153,18 @@ export const SCHEDULE_TOOLS = [
         color: color.optional(),
         repeat: repeatInput.nullable().optional(),
         reminder: reminderInput.optional(),
+        taskId: id
+          .nullable()
+          .optional()
+          .describe(
+            "The task it is time for; null makes it an event of its own",
+          ),
+        examId: id
+          .nullable()
+          .optional()
+          .describe(
+            "The exam it is time for; null makes it an event of its own",
+          ),
       })
       .refine(changesSomething, { message: "Say what to change." })
       .refine(
@@ -195,6 +234,10 @@ export const SCHEDULE_TOOLS = [
           change.reminder === undefined
             ? (event.reminder ?? null)
             : change.reminder,
+        taskId:
+          change.taskId === undefined ? (event.taskId ?? null) : change.taskId,
+        examId:
+          change.examId === undefined ? (event.examId ?? null) : change.examId,
         repeat:
           change.repeat === undefined
             ? (event.repeat ?? null)

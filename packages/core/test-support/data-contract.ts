@@ -510,6 +510,65 @@ export function describeAtlasData(
       });
     });
 
+    describe("time blocks", () => {
+      test("an event can be time for a task or an exam, and stays when they go", async () => {
+        const taskId = randomUUID();
+        const examId = randomUUID();
+        await data.createTask({
+          id: taskId,
+          workspaceId,
+          title: "Revise",
+          notes: "",
+          priority: "none",
+          dueDate: null,
+          dueTime: null,
+          projectId: null,
+          examId: null,
+          parentId: null,
+        });
+        await data.createExam({
+          id: examId,
+          workspaceId,
+          subject: "Algebra",
+          date: "2030-06-01",
+          time: null,
+          location: "",
+          notes: "",
+        });
+        const blockId = randomUUID();
+        const block = await data.createEvent({
+          id: blockId,
+          workspaceId,
+          title: "Revise",
+          date: "2030-05-30",
+          startMinute: 600,
+          endMinute: 660,
+          location: "",
+          notes: "",
+          color: "blue",
+          taskId,
+        });
+        expect(block).toMatchObject({ taskId });
+        const { taskId: _kept, ...rest } = block;
+        expect(
+          (await data.updateEvent(blockId, { ...rest, examId })).taskId,
+        ).toBe(taskId);
+        await expect(
+          data.updateEvent(blockId, { ...rest, taskId: randomUUID() }),
+        ).rejects.toThrow("Could not save the event.");
+
+        await data.deleteTask(taskId);
+        await data.deleteExam(examId);
+        const [left] = (await data.listEvents(workspaceId)).filter(
+          (event) => event.id === blockId,
+        );
+        expect(left).toMatchObject({ id: blockId, title: "Revise" });
+        expect(left?.taskId).toBeUndefined();
+        expect(left?.examId).toBeUndefined();
+        await data.deleteEvent(blockId);
+      });
+    });
+
     describe("reminders", () => {
       test("are kept on events, tasks and exams, and an update without one keeps it", async () => {
         const eventId = randomUUID();

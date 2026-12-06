@@ -4,6 +4,7 @@ import type { Exam } from "./exams";
 import {
   datesInView,
   describeView,
+  firstFreeSlot,
   monthWeeks,
   scheduleDays,
   scheduleHours,
@@ -232,4 +233,52 @@ describe("scheduleHours", () => {
       endHour: 21,
     });
   });
+});
+
+test("the first free slot fits between what the day already holds", () => {
+  const [day] = scheduleDays(
+    ["2026-11-13"],
+    {
+      timetables: [],
+      entries: [],
+      events: [
+        {
+          id: "a",
+          title: "A",
+          date: "2026-11-13",
+          startMinute: 540,
+          endMinute: 600,
+          location: "",
+          notes: "",
+          color: "blue",
+          createdAt: "",
+        },
+        {
+          id: "b",
+          title: "B",
+          date: "2026-11-13",
+          startMinute: 630,
+          endMinute: 720,
+          location: "",
+          notes: "",
+          color: "blue",
+          createdAt: "",
+        },
+      ],
+      exams: [],
+      tasks: [],
+    },
+    "2026-11-13",
+  );
+  if (!day) throw new Error("no day");
+  // 10:00 to 10:30 is too short for an hour; 12:00 is the first that fits.
+  expect(firstFreeSlot(day, 540, 60)).toEqual({
+    startMinute: 720,
+    endMinute: 780,
+  });
+  expect(firstFreeSlot(day, 600, 30)).toEqual({
+    startMinute: 600,
+    endMinute: 630,
+  });
+  expect(firstFreeSlot(day, 1290, 60)).toBeUndefined();
 });

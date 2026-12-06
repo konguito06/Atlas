@@ -3,21 +3,24 @@ import { useState } from "react";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TimetableView } from "@/features/timetable/timetable-view";
 import { CalendarView } from "./calendar-view";
+import { PlanView } from "./plan-view";
 
 const AREAS = [
+  { value: "plan", label: "Plan" },
   { value: "calendar", label: "Calendar" },
   { value: "timetable", label: "Timetable" },
 ] as const;
 export type ScheduleArea = (typeof AREAS)[number]["value"];
 
 /**
- * The Schedule section. The calendar shows everything by date; the
- * timetable is where the weekly routine it repeats is set up.
+ * The Schedule section. The plan is one day as a timeline to work through;
+ * the calendar shows everything by date; the timetable is where the weekly
+ * routine it repeats is set up.
  */
 export function ScheduleView({
   data,
   workspaceId,
-  initialArea = "calendar",
+  initialArea,
   initialDate,
   initialEventId,
   onOpenDocument,
@@ -32,7 +35,11 @@ export function ScheduleView({
   /** Opens a linked document in Documents. */
   onOpenDocument?: (documentId: string) => void;
 }) {
-  const [area, setArea] = useState(initialArea);
+  // A date or an event to show belongs to the calendar; otherwise the day's
+  // plan comes first.
+  const [area, setArea] = useState<ScheduleArea>(
+    initialArea ?? (initialDate || initialEventId ? "calendar" : "plan"),
+  );
 
   return (
     <>
@@ -44,6 +51,13 @@ export function ScheduleView({
           onChange={setArea}
         />
       </div>
+      {area === "plan" && (
+        <PlanView
+          data={data}
+          workspaceId={workspaceId}
+          onOpenDocument={onOpenDocument}
+        />
+      )}
       {area === "calendar" && (
         <CalendarView
           data={data}

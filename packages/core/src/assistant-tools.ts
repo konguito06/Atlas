@@ -64,6 +64,8 @@ const READ_TOOLS = [
           id: item.kind === "entry" ? item.entry.id : item.event.id,
           repeats:
             item.kind === "event" && item.event.repeat ? true : undefined,
+          forTaskId: item.kind === "event" ? item.event.taskId : undefined,
+          forExamId: item.kind === "event" ? item.event.examId : undefined,
           title: item.title,
           start: minutesToTime(item.startMinute),
           end: minutesToTime(item.endMinute),
@@ -74,6 +76,8 @@ const READ_TOOLS = [
           id: item.id,
           repeats:
             item.kind === "event" && item.event.repeat ? true : undefined,
+          forTaskId: item.kind === "event" ? item.event.taskId : undefined,
+          forExamId: item.kind === "event" ? item.event.examId : undefined,
           title: item.title,
           time: item.kind === "event" ? undefined : (item.time ?? undefined),
         })),

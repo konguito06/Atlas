@@ -155,7 +155,16 @@ Not a separate kind of item: a single line of time made from open tasks with a d
 
 ### Schedule
 
-Two areas, chosen at the top.
+Three areas, chosen at the top. Schedule opens on the plan; a link to a date or an event opens the calendar.
+
+#### Plan
+
+One day, today unless you step to another, as a timeline to work through: the day's classes, events and blocks by time, what is due and any exams above, and the line for now. The header says how much is scheduled and how many blocks there are.
+
+- **Time blocks:** an event that is time set aside for a task or an exam. **Block time** beside a task or exam puts an hour in the day's first free gap (from now on today, from 08:00 on another day), named after the task or "Study: …" for an exam, in the task's project colour or violet for an exam. An event's dialog can also link it to a task or exam (**For**). Blocks are on the calendar like any other event.
+- **Beside the timeline:** **Tasks to plan** (overdue, due that day and the next week) and **Exams to study for** (the next two weeks), each with **Block time**, or **Planned 13:15** once it has a block that day, which opens the block. **Planned tasks** lists the day's blocks for tasks with a tick box that marks the task done.
+- **Dragging:** drag a block or event to move it, in 15-minute steps, and its bottom edge to change how long it is; in the week view it can be dragged to another day. Dragging one date of a repeating event moves that date only. Timetable classes do not move here; they are changed in the timetable.
+- Deleting a task or exam keeps its blocks, no longer linked.
 
 #### Calendar
 
@@ -166,7 +175,7 @@ The calendar has **day**, **week** and **month** views and shows, together:
 - **exams**, and
 - **task due dates**.
 
-Only events are edited from the calendar; timetable classes, exams and tasks are shown and changed where they live. Add an event with the button or by clicking an hour. An event has a title, a date, a start and end time or **all day**, an optional place, notes, a colour, how it repeats, and its documents.
+Only events are edited from the calendar; timetable classes, exams and tasks are shown and changed where they live. Add an event with the button or by clicking an hour, and drag it to move it or its bottom edge to resize it (see Plan). An event has a title, a date, a start and end time or **all day**, an optional place, notes, a colour, how it repeats, and its documents.
 
 **Repeating events.** An event can repeat every so many days, weeks (on the weekdays you pick), months or years, forever or until a last date. A monthly event on the 31st falls on the last day of shorter months, and a yearly one on 29 February falls on the 28th in other years. The dialog says the rule in words ("Every 2 weeks on Mon and Wed, until 20 Dec"). The series is one event: the calendar works out each date, and Home lists it once, at its next date. Opening a date of the series shows that date; changing or deleting it asks whether it is for **this event** or **all events**:
 
@@ -212,7 +221,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 | Look up            | `get_schedule` (up to 14 days), `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                               |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects |
 | Exams              | Add, change and delete exams                                                                                                                                                                                                                        |
-| Calendar           | Add, change (including making it all day, or how it repeats), with reminders, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                                                       |
+| Calendar           | Add, change (including making it all day, or how it repeats), with reminders, time blocks for a task or exam, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                       |
 | Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders                                                         |
 
 How it behaves:
@@ -406,4 +415,4 @@ docs/
 | [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas mode and the new Home           |
 | [0008](docs/decisions/0008-reminders-while-the-app-is-open.md)                        | Reminders, sent by the app while it is open                                  |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: a daily plan in Schedule (Today's plan, with time blocks), and the assistant planning your day.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: the assistant planning your day (Plan my day), then morning and evening briefings.

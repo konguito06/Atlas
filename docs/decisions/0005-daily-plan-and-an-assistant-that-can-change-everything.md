@@ -1,6 +1,6 @@
 # 0005: A daily plan built from the calendar, and an assistant that can change everything
 
-Status: accepted, 2026-12-05
+Status: accepted, 2026-12-05. The daily plan was built on 2026-12-06 as the Plan area of Schedule (the first, and where Schedule opens); time blocks are events with `taskId` or `examId`.
 
 ## Context
 

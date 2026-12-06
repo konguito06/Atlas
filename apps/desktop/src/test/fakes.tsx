@@ -410,6 +410,11 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
           .map((task) => task.id),
       );
       tasks = tasks.filter((task) => !gone.has(task.id));
+      events = events.map((event) =>
+        event.taskId && gone.has(event.taskId)
+          ? { ...event, taskId: undefined }
+          : event,
+      );
       unlinkWhere((link) => link.kind === "task" && gone.has(link.targetId));
     },
     listEvents: async () => events,
@@ -454,6 +459,9 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     },
     deleteExam: async (id) => {
       exams = exams.filter((exam) => exam.id !== id);
+      events = events.map((event) =>
+        event.examId === id ? { ...event, examId: undefined } : event,
+      );
       unlinkWhere((link) => link.kind === "exam" && link.targetId === id);
       tasks = tasks.map((task) =>
         task.examId === id ? { ...task, examId: null } : task,

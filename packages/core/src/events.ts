@@ -40,6 +40,12 @@ export interface CalendarEventDraft {
   /** How it repeats; absent or null for a single event. */
   repeat?: EventRepeat | null;
   /**
+   * Set on a time block: the task or exam it is time for (decision 0005).
+   * Always optional; absent on an update keeps what it was.
+   */
+  taskId?: string | null;
+  examId?: string | null;
+  /**
    * Minutes before it to remind the person, or null for no reminder.
    * Absent on an update keeps what it was.
    */
@@ -83,6 +89,8 @@ const eventSchema = z
       .nullable()
       .optional(),
     reminder: z.number().int().min(0).max(2880).nullable().optional(),
+    taskId: z.string().nullable().optional(),
+    examId: z.string().nullable().optional(),
   })
   .refine(
     (event) => (event.startMinute === null) === (event.endMinute === null),

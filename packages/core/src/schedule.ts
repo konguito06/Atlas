@@ -260,3 +260,28 @@ export function scheduleHours(
     ),
   };
 }
+
+/**
+ * The first gap of `length` minutes in a day, starting no earlier than
+ * `from` and ending by `until`, between the timed things it already holds.
+ * Undefined when the day has no such gap.
+ */
+export function firstFreeSlot(
+  day: ScheduleDay,
+  from: number,
+  length: number,
+  until = 22 * 60,
+): { startMinute: number; endMinute: number } | undefined {
+  const busy = day.timed
+    .map((item) => [item.startMinute, item.endMinute] as const)
+    .sort((a, b) => a[0] - b[0]);
+  let start = from;
+  for (const [busyStart, busyEnd] of busy) {
+    if (busyEnd <= start) continue;
+    if (busyStart >= start + length) break;
+    start = Math.max(start, busyEnd);
+  }
+  return start + length <= until
+    ? { startMinute: start, endMinute: start + length }
+    : undefined;
+}

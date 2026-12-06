@@ -84,6 +84,7 @@ test("Settings asks for notifications, and sets the reminders new things start w
 
   // A new event now starts with that reminder.
   fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Calendar" }));
   fireEvent.click(await screen.findByRole("button", { name: "Add event" }));
   expect(
     (

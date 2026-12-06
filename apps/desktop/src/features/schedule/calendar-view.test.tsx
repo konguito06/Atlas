@@ -45,6 +45,8 @@ const entry = (
 async function openCalendar(seed: Parameters<typeof createFakeData>[0] = {}) {
   renderApp(createFakeData(seed));
   fireEvent.click(await screen.findByRole("button", { name: "Schedule" }));
+  // Schedule opens on the day's plan; these tests are about the calendar.
+  fireEvent.click(await screen.findByRole("radio", { name: "Calendar" }));
   await screen.findByRole("heading", { level: 1 });
 }
 

@@ -222,6 +222,11 @@ const MIGRATIONS: string[] = [
     sent_at TEXT NOT NULL
   );
   `,
+  // Time blocks: an event can be time set aside for a task or an exam.
+  `
+  ALTER TABLE events ADD COLUMN task_id TEXT REFERENCES tasks (id);
+  ALTER TABLE events ADD COLUMN exam_id TEXT REFERENCES exams (id);
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */
