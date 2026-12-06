@@ -62,6 +62,11 @@ export interface TaskDraft {
    * for a task that does not.
    */
   repeat?: RepeatRule | null;
+  /**
+   * Minutes before it to remind the person, or null for no reminder.
+   * Absent on an update keeps what it was.
+   */
+  reminder?: number | null;
 }
 
 export interface Task extends TaskDraft {
@@ -114,6 +119,7 @@ const taskSchema = z
     examId: z.string().nullable(),
     parentId: z.string().nullable(),
     repeat: repeatRuleSchema.nullable().optional(),
+    reminder: z.number().int().min(0).max(2880).nullable().optional(),
   })
   .refine((task) => task.dueTime === null || task.dueDate !== null, {
     message: "Pick a date before setting a time.",

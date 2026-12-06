@@ -15,6 +15,7 @@ import {
   lowerFirst,
   minutesOf,
   quoted,
+  reminderInput,
   repeatInput,
   restoreLinks,
   ruleOf,
@@ -25,6 +26,7 @@ import {
 import { formatLocalDate } from "./dates";
 import { eventOccursOn, validateEvent } from "./events";
 import { describeRepeat } from "./recurrence";
+import { describeReminder } from "./reminders";
 
 import {
   minutesToTime,
@@ -70,14 +72,19 @@ export const SCHEDULE_TOOLS = [
       notes: z.string().max(5000).optional(),
       color: color.optional(),
       repeat: repeatInput.optional(),
+      reminder: reminderInput.optional(),
     }),
     summary: (
-      { title, date: on, startTime, endTime: end, repeat },
+      { title, date: on, startTime, endTime: end, repeat, reminder },
       { today },
     ) =>
       `Add the event ${quoted(title)} on ${formatLocalDate(on, today)}, ${
         startTime && end ? `${startTime} to ${end}` : "all day"
-      }${repeat ? `, repeating ${lowerFirst(describeRepeat(on, ruleOf(repeat), today))}` : ""}`,
+      }${repeat ? `, repeating ${lowerFirst(describeRepeat(on, ruleOf(repeat), today))}` : ""}${
+        reminder != null
+          ? `, reminding you ${lowerFirst(describeReminder(reminder))}`
+          : ""
+      }`,
     async run(input, context) {
       const checked = validateEvent({
         title: input.title,
@@ -88,6 +95,7 @@ export const SCHEDULE_TOOLS = [
         notes: input.notes ?? "",
         color: input.color ?? "blue",
         repeat: input.repeat ? { ...ruleOf(input.repeat), skipped: [] } : null,
+        reminder: input.reminder ?? null,
       });
       if (!checked.ok) throw new Error(checked.message);
       const created = await context.data.createEvent({
@@ -117,6 +125,7 @@ export const SCHEDULE_TOOLS = [
         notes: z.string().max(5000).optional(),
         color: color.optional(),
         repeat: repeatInput.nullable().optional(),
+        reminder: reminderInput.optional(),
       })
       .refine(changesSomething, { message: "Say what to change." })
       .refine(
@@ -143,6 +152,10 @@ export const SCHEDULE_TOOLS = [
         change.notes !== undefined &&
           (change.notes.trim() ? "replace its notes" : "clear its notes"),
         change.color !== undefined && `make it ${change.color}`,
+        change.reminder !== undefined &&
+          (change.reminder === null
+            ? "remove its reminder"
+            : `remind you ${lowerFirst(describeReminder(change.reminder))}`),
         change.repeat === null && "stop it repeating",
         change.repeat &&
           `make it repeat ${lowerFirst(
@@ -178,6 +191,10 @@ export const SCHEDULE_TOOLS = [
         location: change.location ?? event.location,
         notes: change.notes ?? event.notes,
         color: change.color ?? event.color,
+        reminder:
+          change.reminder === undefined
+            ? (event.reminder ?? null)
+            : change.reminder,
         repeat:
           change.repeat === undefined
             ? (event.repeat ?? null)

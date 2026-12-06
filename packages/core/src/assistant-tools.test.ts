@@ -614,6 +614,7 @@ describe("undo", () => {
       time: "09:00",
       location: "Hall A",
       notes: "Bring a calculator",
+      reminder: 1440,
     });
     await addTask("t1", "Write chapter 2", {
       projectId: "p1",
@@ -642,6 +643,7 @@ describe("undo", () => {
       location: "Clinic",
       notes: "",
       color: "rose",
+      reminder: 15,
     });
     await data.createEvent({
       id: "e2",
@@ -721,6 +723,10 @@ describe("undo", () => {
     ["update_task", { id: "t3", parentId: "t1" }],
     ["delete_task", { id: "t1" }],
     ["complete_task", { id: "t4" }],
+    ["update_task", { id: "t1", reminder: 60 }],
+    ["update_event", { id: "e1", reminder: null }],
+    ["update_exam", { id: "x1", reminder: 2880 }],
+    ["create_exam", { subject: "Physics", date: "2026-12-12", reminder: 1440 }],
     ["update_task", { id: "t4", status: "done", title: "Rubbish" }],
     ["update_task", { id: "t4", repeat: null }],
     [
@@ -1013,4 +1019,28 @@ test("finishing a repeating task adds the next, and undo takes it away", async (
   expect(await data.listTasks(workspaceId)).toMatchObject([
     { id: "bins", status: "todo", repeat: { frequency: "weekly" } },
   ]);
+});
+
+test("reminders are set and described when the assistant adds or changes things", async () => {
+  expect(
+    await summary("create_event", {
+      title: "Dentist",
+      date: "2026-11-20",
+      startTime: "10:00",
+      endTime: "10:30",
+      reminder: 15,
+    }),
+  ).toBe(
+    `Add the event “Dentist” on ${day("2026-11-20")}, 10:00 to 10:30, reminding you 15 minutes before`,
+  );
+  await run("create_task", {
+    title: "Rent",
+    dueDate: "2026-11-30",
+    reminder: 0,
+  });
+  expect((await data.listTasks(workspaceId))[0]?.reminder).toBe(0);
+  const [task] = await data.listTasks(workspaceId);
+  expect(
+    await summary("update_task", { id: task?.id ?? "", reminder: null }),
+  ).toBe("Change “Rent”: remove its reminder");
 });

@@ -11,6 +11,7 @@ import {
   type FileAccess,
   type Folder,
   type ImportedFile,
+  type NotificationAccess,
   nextDueDate,
   type Project,
   parseDocument,
@@ -134,6 +135,7 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let documents = [...(seed.documents ?? [])];
   let trash = [...(seed.trash ?? [])];
   let links = [...(seed.links ?? [])];
+  const sentReminders = new Set<string>();
   const unlinkWhere = (gone: (link: DocumentLink) => boolean) => {
     links = links.filter((link) => !gone(link));
   };
@@ -282,6 +284,11 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
       );
       trash = kept;
       unlinkWhere((link) => gone.has(link.documentId));
+    },
+    unsentReminders: async (keys) =>
+      keys.filter((key) => !sentReminders.has(key)),
+    markRemindersSent: async (keys) => {
+      for (const key of keys) sentReminders.add(key);
     },
     listDocumentLinks: async () =>
       links.filter((link) =>
@@ -566,6 +573,30 @@ export function fakeFileAccess(picks: ImportedFile[][] = []) {
 }
 
 /**
+ * Notifications kept in memory: `sent` records what was shown, and the
+ * permission can start allowed or not.
+ */
+export function fakeNotifications(
+  permission: "granted" | "denied" | "unknown" = "granted",
+  answer: "granted" | "denied" = "granted",
+) {
+  let current = permission;
+  const sent: Array<{ title: string; body: string }> = [];
+  const access: NotificationAccess & { sent: typeof sent } = {
+    permission: async () => current,
+    request: async () => {
+      current = answer;
+      return current;
+    },
+    send: async (notification) => {
+      sent.push(notification);
+    },
+    sent,
+  };
+  return access;
+}
+
+/**
  * Renders the whole app over the given data. Pass an engine for an app
  * whose assistant is connected, an access to control the connection, or
  * nothing for one whose assistant has no key yet.
@@ -574,6 +605,7 @@ export function renderApp(
   data: AtlasData,
   assistant: AssistantEngine | AssistantAccess = fakeAssistantAccess(),
   files: FileAccess = fakeFileAccess(),
+  notifications?: NotificationAccess,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -585,6 +617,7 @@ export function renderApp(
         "reply" in assistant ? fakeAssistantAccess(assistant) : assistant
       }
       files={files}
+      notifications={notifications}
       queryClient={queryClient}
     />,
   );

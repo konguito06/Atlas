@@ -19,6 +19,11 @@ export interface ExamDraft {
   time: string | null;
   location: string;
   notes: string;
+  /**
+   * Minutes before it to remind the person, or null for no reminder.
+   * Absent on an update keeps what it was.
+   */
+  reminder?: number | null;
 }
 
 export interface Exam extends ExamDraft {
@@ -53,6 +58,7 @@ const examSchema = z.object({
       EXAM_NOTES_MAX_LENGTH,
       `Keep the notes under ${EXAM_NOTES_MAX_LENGTH} characters.`,
     ),
+  reminder: z.number().int().min(0).max(2880).nullable().optional(),
 });
 
 export function validateExam(draft: ExamDraft): Validated<ExamDraft> {

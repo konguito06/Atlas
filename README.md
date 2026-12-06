@@ -19,6 +19,7 @@ Where it is going is in [docs/roadmap.md](docs/roadmap.md); why it is built the 
    - [Documents](#documents)
    - [Tasks & Exams](#tasks--exams)
    - [Schedule](#schedule)
+   - [Reminders](#reminders)
    - [Search and commands (⌘K)](#search-and-commands-k)
    - [The assistant](#the-assistant)
    - [Settings](#settings)
@@ -138,6 +139,7 @@ Three areas, chosen at the top.
 - Opening a task shows everything about it: title, notes, due date and time (a time needs a date), priority (no priority, low, medium, high), status (to do, in progress, done), project, an optional exam it prepares for, and its documents. Fields save together with **Save**.
 - **Subtasks:** one level, added, ticked and removed inside the task. Deleting a task deletes its subtasks.
 - **Repeating tasks:** a task with a due date can repeat, with the same rules as events (every so many days, weeks on chosen weekdays, months or years, forever or until a date). It shows a repeat icon in the list. Ticking it done adds the next one: the same task, due on the rule's next date that has not already passed (so a late one skips what was missed), with its subtasks unticked. The finished one stops repeating, so reopening it adds nothing more. A subtask cannot repeat; a task without a due date is told it needs one.
+- **Reminders:** a task with a due date can have a reminder, from "at the time" to two days before (see [Reminders](#reminders)).
 - **Projects:** a name and a colour (blue, green, amber, rose, violet, slate). Tasks can belong to one. Deleting a project keeps its tasks.
 
 #### Exams
@@ -145,7 +147,7 @@ Three areas, chosen at the top.
 - An exam needs only a **subject** and a **date**; a time, place and notes are optional.
 - Exams to come are listed with a countdown ("Today", "Tomorrow", "In 5 days"); past ones are listed apart.
 - Inside an exam you can add tasks for it (topics to revise, for example). That link is always optional: ATLAS never creates tasks for an exam on its own, and deleting an exam keeps its tasks.
-- An exam's dialog also lists its documents.
+- An exam's dialog also lists its documents, and has a reminder (1 day before by default).
 
 #### Deadlines
 
@@ -173,6 +175,17 @@ Only events are edited from the calendar; timetable classes, exams and tasks are
 
 A document's auto-delete waits for a repeating event's last date, and never happens for one that repeats forever.
 
+Every event can have a **reminder** (15 minutes before by default for new ones); each date of a repeating event is reminded on its own.
+
+### Reminders
+
+Reminders come as macOS notifications, in Notification Centre.
+
+- **What has one:** events (15 minutes before by default), exams (1 day before by default) and tasks with a due date (none by default). The choices are none, at the time, 5, 10, 15 or 30 minutes, 1 or 2 hours, or 1 or 2 days before. A task or exam without a time, and an all-day event, count from 09:00 on their day.
+- **When they come:** while ATLAS is open, within about 30 seconds of being due. When ATLAS opens, it sends any that fell due in the last hour. **ATLAS has to be running**: reminders do not arrive while it is closed.
+- **Never twice:** each reminder is recorded once sent, so a restart never repeats one. Finished tasks are not reminded.
+- **Allowing them:** Settings → Reminders asks macOS for permission, and says where to turn notifications on if they were refused. It also sets the reminder new events and exams start with.
+
 #### Timetable
 
 The weekly routine the calendar repeats. A timetable has a name, the weekdays it shows (Monday to Friday by default) and the hours it covers (8:00 to 20:00 by default). Its classes have a title, a weekday, a start and end time, an optional place and a colour. Classes that overlap sit side by side.
@@ -199,7 +212,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 | Look up            | `get_schedule` (up to 14 days), `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                               |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects |
 | Exams              | Add, change and delete exams                                                                                                                                                                                                                        |
-| Calendar           | Add, change (including making it all day, or how it repeats) and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                                                                        |
+| Calendar           | Add, change (including making it all day, or how it repeats), with reminders, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes                                                       |
 | Documents          | Create notes (with content); add to the end of a note or rewrite it; rename, file, star; link and unlink; switch auto-delete; move to the trash and restore; add, rename and delete folders                                                         |
 
 How it behaves:
@@ -221,9 +234,10 @@ Voice input is not available yet; its button is in place and switched off.
 
 - **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Navy": deep navy), both with red kept for emphasis.
 - **Sidebar:** expanded or compact.
+- **Reminders:** allow notifications, and the reminder new events and exams start with.
 - **Assistant:** save or remove your OpenAI API key, with what is sent to OpenAI explained. The key can never be shown again once saved.
 
-Appearance and sidebar mode belong to this Mac, not to your data.
+Appearance, sidebar mode and the default reminders belong to this Mac, not to your data.
 
 ### Keyboard shortcuts
 
@@ -261,7 +275,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
 
-- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events and timetables.
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, and a record of the reminders already sent.
 - `files/`: the copies of imported files, under names ATLAS chooses.
 
 There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
@@ -390,5 +404,6 @@ docs/
 | [0005](docs/decisions/0005-daily-plan-and-an-assistant-that-can-change-everything.md) | A daily plan built from the calendar, and an assistant that changes anything |
 | [0006](docs/decisions/0006-imported-files-links-and-auto-delete.md)                   | Imported files, links, auto-delete and the trash                             |
 | [0007](docs/decisions/0007-polar-design-and-atlas-ai-mode.md)                         | The Polar design, the particle sphere, Atlas mode and the new Home           |
+| [0008](docs/decisions/0008-reminders-while-the-app-is-open.md)                        | Reminders, sent by the app while it is open                                  |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: repeating tasks and events, reminders, a daily plan in Schedule, and the assistant planning your day.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: a daily plan in Schedule (Today's plan, with time blocks), and the assistant planning your day.

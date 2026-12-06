@@ -1,11 +1,14 @@
-import type { AssistantConnection } from "@atlas/core";
+import type { AssistantConnection, NotificationAccess } from "@atlas/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ReminderSelect } from "@/features/schedule/reminder-field";
 import type { SidebarMode } from "@/features/workspace/sidebar";
 import type { Appearance } from "@/lib/appearance";
+import { useReminderDefault } from "@/lib/reminder-defaults";
 
 interface SettingsViewProps {
   appearance: Appearance;
@@ -13,6 +16,8 @@ interface SettingsViewProps {
   sidebar: SidebarMode;
   onSidebarChange: (mode: SidebarMode) => void;
   assistant: AssistantConnection;
+  /** Notifications on this device; left out where there are none. */
+  notifications?: NotificationAccess;
 }
 
 /** How ATLAS looks on this Mac. Every change applies at once. */
@@ -22,6 +27,7 @@ export function SettingsView({
   sidebar,
   onSidebarChange,
   assistant,
+  notifications,
 }: SettingsViewProps) {
   return (
     <section className="mx-auto w-full max-w-3xl px-12 pt-14 pb-16">
@@ -64,6 +70,8 @@ export function SettingsView({
         These settings are kept on this Mac.
       </p>
 
+      {notifications && <ReminderSettings notifications={notifications} />}
+
       {assistant.available && <AssistantSettings assistant={assistant} />}
     </section>
   );
@@ -86,6 +94,84 @@ function Setting({
       </div>
       {children}
     </div>
+  );
+}
+
+/** Reminders: whether notifications are allowed, and the defaults. */
+function ReminderSettings({
+  notifications,
+}: {
+  notifications: NotificationAccess;
+}) {
+  const queryClient = useQueryClient();
+  const permission = useQuery({
+    queryKey: ["notification-permission"],
+    queryFn: () => notifications.permission(),
+  });
+  const [eventDefault, setEventDefault] = useReminderDefault("event");
+  const [examDefault, setExamDefault] = useReminderDefault("exam");
+  const [asked, setAsked] = useState<string>();
+
+  async function allow() {
+    const answer = await notifications.request();
+    queryClient.setQueryData(["notification-permission"], answer);
+    setAsked(
+      answer === "granted"
+        ? undefined
+        : "Notifications are off for ATLAS. Turn them on in System Settings, under Notifications.",
+    );
+  }
+
+  return (
+    <section aria-label="Reminders" className="mt-12">
+      <h2 className="font-heading text-xl">Reminders</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        ATLAS reminds you of events, tasks and exams with a notification, while
+        it is open. Reminders missed in the last hour come when it opens.
+      </p>
+      <div className="mt-6 divide-y divide-border border-y border-border">
+        <Setting
+          title="Notifications"
+          text={
+            permission.data === "granted"
+              ? "Allowed. Reminders appear in Notification Centre."
+              : "Not allowed yet. Reminders need notifications."
+          }
+        >
+          {permission.data !== "granted" && (
+            <Button variant="outline" onClick={() => void allow()}>
+              Allow notifications
+            </Button>
+          )}
+        </Setting>
+        <Setting
+          title="New events"
+          text="The reminder a new event starts with."
+        >
+          <div className="w-48">
+            <ReminderSelect
+              label="Reminder for new events"
+              value={eventDefault}
+              onChange={setEventDefault}
+            />
+          </div>
+        </Setting>
+        <Setting title="New exams" text="The reminder a new exam starts with.">
+          <div className="w-48">
+            <ReminderSelect
+              label="Reminder for new exams"
+              value={examDefault}
+              onChange={setExamDefault}
+            />
+          </div>
+        </Setting>
+      </div>
+      {asked && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {asked}
+        </p>
+      )}
+    </section>
   );
 }
 

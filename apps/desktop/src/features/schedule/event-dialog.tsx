@@ -31,7 +31,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
+import { useReminderDefault } from "@/lib/reminder-defaults";
 import { cn } from "@/lib/utils";
+import { ReminderField } from "./reminder-field";
 import { RepeatFields } from "./repeat-fields";
 
 /** Where a new event starts out: the date and hour that were clicked. */
@@ -93,6 +95,10 @@ export function EventDialog({
       : null,
   );
   const series = event?.repeat ? event : undefined;
+  const [reminderDefault] = useReminderDefault("event");
+  const [reminder, setReminder] = useState<number | null>(
+    event ? (event.reminder ?? null) : reminderDefault,
+  );
   // A change to a repeating event waits here until it is said whether it
   // is for this occurrence or all of them.
   const [asking, setAsking] = useState<
@@ -129,6 +135,7 @@ export function EventDialog({
       repeat: repeat
         ? { ...repeat, skipped: event?.repeat?.skipped ?? [] }
         : null,
+      reminder,
     });
     if (!result.ok) {
       setError(result.message);
@@ -293,6 +300,8 @@ export function EventDialog({
             start={series ? series.date : date}
             onChange={setRepeat}
           />
+
+          <ReminderField value={reminder} onChange={setReminder} />
 
           <div className="grid gap-1.5">
             <Label htmlFor={ids.notes}>Notes (optional)</Label>

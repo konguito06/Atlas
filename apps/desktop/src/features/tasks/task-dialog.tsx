@@ -33,6 +33,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
+import { ReminderField } from "@/features/schedule/reminder-field";
 import { RepeatFields } from "@/features/schedule/repeat-fields";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +87,9 @@ export function TaskDialog({
   const [projectId, setProjectId] = useState(task.projectId ?? "");
   const [examId, setExamId] = useState(task.examId ?? "");
   const [repeat, setRepeat] = useState<RepeatRule | null>(task.repeat ?? null);
+  const [reminder, setReminder] = useState<number | null>(
+    task.reminder ?? null,
+  );
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [error, setError] = useState<string>();
 
@@ -108,6 +112,8 @@ export function TaskDialog({
       examId: examId || null,
       parentId: task.parentId,
       repeat: task.parentId ? null : repeat,
+      // A reminder needs a date to count from.
+      reminder: dueDate ? reminder : null,
     });
     if (!result.ok) {
       setError(result.message);
@@ -191,6 +197,8 @@ export function TaskDialog({
               />
             </div>
           </div>
+
+          {dueDate && <ReminderField value={reminder} onChange={setReminder} />}
 
           {task.parentId === null &&
             (dueDate ? (

@@ -61,6 +61,7 @@ interface TaskRow {
   parent_id: string | null;
   repeat: string | null;
   repeat_of: string | null;
+  reminder: number | null;
   completed_at: string | null;
   created_at: string;
 }
@@ -75,6 +76,7 @@ interface EventRow {
   notes: string;
   color: string;
   repeat: string | null;
+  reminder: number | null;
   created_at: string;
 }
 
@@ -85,6 +87,7 @@ interface ExamRow {
   time: string | null;
   location: string;
   notes: string;
+  reminder: number | null;
   created_at: string;
 }
 
@@ -117,10 +120,11 @@ const DOCUMENT_COLUMNS =
   "id, title, type, favorite, folder_id, created_at, updated_at, file_stored_name, file_original_name, file_size, file_kind, auto_trash";
 const FOLDER_COLUMNS = "id, name";
 const TASK_COLUMNS =
-  "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, repeat_of, completed_at, created_at";
+  "id, title, notes, status, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, repeat_of, reminder, completed_at, created_at";
 const EVENT_COLUMNS =
-  "id, title, date, start_minute, end_minute, location, notes, color, repeat, created_at";
-const EXAM_COLUMNS = "id, subject, date, time, location, notes, created_at";
+  "id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, created_at";
+const EXAM_COLUMNS =
+  "id, subject, date, time, location, notes, reminder, created_at";
 const PROJECT_COLUMNS = "id, name, color";
 const TIMETABLE_COLUMNS = "id, name, days, start_hour, end_hour";
 const ENTRY_COLUMNS =
@@ -168,6 +172,7 @@ function toTask(row: TaskRow): Task {
     parentId: row.parent_id,
     ...(row.repeat ? { repeat: JSON.parse(row.repeat) as RepeatRule } : {}),
     ...(row.repeat_of ? { repeatOf: row.repeat_of } : {}),
+    ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     completedAt: row.completed_at,
     createdAt: row.created_at,
   };
@@ -184,6 +189,7 @@ function toEvent(row: EventRow): CalendarEvent {
     notes: row.notes,
     color: row.color as TimetableColor,
     ...(row.repeat ? { repeat: JSON.parse(row.repeat) as EventRepeat } : {}),
+    ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     createdAt: row.created_at,
   };
 }
@@ -196,6 +202,7 @@ function toExam(row: ExamRow): Exam {
     time: row.time,
     location: row.location,
     notes: row.notes,
+    ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     createdAt: row.created_at,
   };
 }
@@ -273,7 +280,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
     const nextId = crypto.randomUUID();
     await write(
       message,
-      "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, repeat, repeat_of, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, repeat, repeat_of, reminder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         nextId,
         task.title,
@@ -285,6 +292,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         task.examId,
         JSON.stringify(task.repeat),
         task.id,
+        task.reminder ?? null,
         timestamp,
         timestamp,
       ],
@@ -609,6 +617,32 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       );
     },
 
+    async unsentReminders(keys) {
+      if (keys.length === 0) return [];
+      const sent = await db.select<{ key: string }>(
+        `SELECT key FROM sent_reminders WHERE key IN (${keys.map(() => "?").join(", ")})`,
+        keys,
+      );
+      const done = new Set(sent.map((row) => row.key));
+      return keys.filter((key) => !done.has(key));
+    },
+
+    async markRemindersSent(keys) {
+      const message = "Could not record the reminder.";
+      const timestamp = now();
+      for (const key of keys) {
+        await write(
+          message,
+          "INSERT OR IGNORE INTO sent_reminders (key, sent_at) VALUES (?, ?)",
+          [key, timestamp],
+        );
+      }
+      // Old records are not needed: a reminder is never due again.
+      await write(message, "DELETE FROM sent_reminders WHERE sent_at < ?", [
+        new Date(Date.now() - 90 * 86_400_000).toISOString(),
+      ]);
+    },
+
     async listDocumentTexts() {
       const rows = await db.select<{
         id: string;
@@ -663,7 +697,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       await write(
         message,
-        "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tasks (id, title, notes, priority, due_date, due_time, project_id, exam_id, parent_id, repeat, reminder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.title,
@@ -675,6 +709,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.examId,
           draft.parentId,
           draft.repeat ? JSON.stringify(draft.repeat) : null,
+          draft.reminder ?? null,
           timestamp,
           timestamp,
         ],
@@ -697,6 +732,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         projectId: "project_id",
         examId: "exam_id",
         parentId: "parent_id",
+        reminder: "reminder",
         status: "status",
       } as const;
       for (const [field, column] of Object.entries(columns)) {
@@ -788,7 +824,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const timestamp = now();
       await write(
         message,
-        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, repeat, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (id, title, date, start_minute, end_minute, location, notes, color, repeat, reminder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.title,
@@ -799,6 +835,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.notes,
           draft.color,
           draft.repeat ? JSON.stringify(draft.repeat) : null,
+          draft.reminder ?? null,
           timestamp,
           timestamp,
         ],
@@ -813,7 +850,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
         // Leaving repeat out keeps it; null makes the event a single one.
         `UPDATE events SET title = ?, date = ?, start_minute = ?, end_minute = ?, location = ?, notes = ?, color = ?,${
           draft.repeat === undefined ? "" : " repeat = ?,"
-        } updated_at = ? WHERE id = ?`,
+        }${draft.reminder === undefined ? "" : " reminder = ?,"} updated_at = ? WHERE id = ?`,
         [
           draft.title,
           draft.date,
@@ -825,6 +862,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           ...(draft.repeat === undefined
             ? []
             : [draft.repeat ? JSON.stringify(draft.repeat) : null]),
+          ...(draft.reminder === undefined ? [] : [draft.reminder]),
           now(),
           id,
         ],
@@ -854,7 +892,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const timestamp = now();
       await write(
         message,
-        "INSERT INTO exams (id, subject, date, time, location, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO exams (id, subject, date, time, location, notes, reminder, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
           id,
           draft.subject,
@@ -862,6 +900,7 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
           draft.time,
           draft.location,
           draft.notes,
+          draft.reminder ?? null,
           timestamp,
           timestamp,
         ],
@@ -873,13 +912,17 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       const message = "Could not save the exam.";
       await write(
         message,
-        "UPDATE exams SET subject = ?, date = ?, time = ?, location = ?, notes = ?, updated_at = ? WHERE id = ?",
+        // Leaving reminder out keeps it.
+        `UPDATE exams SET subject = ?, date = ?, time = ?, location = ?, notes = ?,${
+          draft.reminder === undefined ? "" : " reminder = ?,"
+        } updated_at = ? WHERE id = ?`,
         [
           draft.subject,
           draft.date,
           draft.time,
           draft.location,
           draft.notes,
+          ...(draft.reminder === undefined ? [] : [draft.reminder]),
           now(),
           id,
         ],

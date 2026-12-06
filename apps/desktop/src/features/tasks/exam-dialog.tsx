@@ -29,6 +29,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LinkedDocuments } from "@/features/documents/linked-documents";
+import { ReminderField } from "@/features/schedule/reminder-field";
+import { useReminderDefault } from "@/lib/reminder-defaults";
 import { cn } from "@/lib/utils";
 
 interface ExamDialogProps {
@@ -73,6 +75,10 @@ export function ExamDialog({
   const [time, setTime] = useState(exam?.time ?? "");
   const [location, setLocation] = useState(exam?.location ?? "");
   const [notes, setNotes] = useState(exam?.notes ?? "");
+  const [reminderDefault] = useReminderDefault("exam");
+  const [reminder, setReminder] = useState<number | null>(
+    exam ? (exam.reminder ?? null) : reminderDefault,
+  );
   const [taskTitle, setTaskTitle] = useState("");
   const [error, setError] = useState<string>();
 
@@ -96,6 +102,7 @@ export function ExamDialog({
       time: time || null,
       location,
       notes,
+      reminder,
     });
     if (!result.ok) {
       setError(result.message);
@@ -179,6 +186,8 @@ export function ExamDialog({
               onChange={(event) => setLocation(event.target.value)}
             />
           </div>
+
+          <ReminderField value={reminder} onChange={setReminder} />
 
           <div className="grid gap-1.5">
             <Label htmlFor={ids.notes}>Notes (optional)</Label>

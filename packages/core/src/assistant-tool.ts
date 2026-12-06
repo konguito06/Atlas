@@ -65,6 +65,17 @@ export const endTime = z
   .describe("A 24-hour time as HH:MM; 24:00 is midnight at the end of the day");
 export const color = z.enum(TIMETABLE_COLORS);
 export const id = z.string().min(1);
+/** A reminder, as the model writes it: minutes before, or null for none. */
+export const reminderInput = z
+  .number()
+  .int()
+  .min(0)
+  .max(2880)
+  .nullable()
+  .describe(
+    "Remind the person this many minutes before (0 at the time, 1440 a day before); null for no reminder",
+  );
+
 /** How something repeats, as the model writes it. */
 export const repeatInput = z
   .object({
@@ -201,17 +212,20 @@ export function taskDraftOf(task: Task): TaskDraft {
     examId,
     parentId,
     repeat: task.repeat ?? null,
+    reminder: task.reminder ?? null,
   };
 }
 
-export function examDraftOf({
-  subject,
-  date,
-  time,
-  location,
-  notes,
-}: Exam): ExamDraft {
-  return { subject, date, time, location, notes };
+export function examDraftOf(exam: Exam): ExamDraft {
+  const { subject, date, time, location, notes } = exam;
+  return {
+    subject,
+    date,
+    time,
+    location,
+    notes,
+    reminder: exam.reminder ?? null,
+  };
 }
 
 export function eventDraftOf(event: CalendarEvent): CalendarEventDraft {
@@ -225,6 +239,7 @@ export function eventDraftOf(event: CalendarEvent): CalendarEventDraft {
     notes,
     color,
     repeat: event.repeat ?? null,
+    reminder: event.reminder ?? null,
   };
 }
 

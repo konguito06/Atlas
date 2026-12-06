@@ -39,6 +39,11 @@ export interface CalendarEventDraft {
   color: TimetableColor;
   /** How it repeats; absent or null for a single event. */
   repeat?: EventRepeat | null;
+  /**
+   * Minutes before it to remind the person, or null for no reminder.
+   * Absent on an update keeps what it was.
+   */
+  reminder?: number | null;
 }
 
 export interface CalendarEvent extends CalendarEventDraft {
@@ -77,6 +82,7 @@ const eventSchema = z
       .extend({ skipped: z.array(z.iso.date()) })
       .nullable()
       .optional(),
+    reminder: z.number().int().min(0).max(2880).nullable().optional(),
   })
   .refine(
     (event) => (event.startMinute === null) === (event.endMinute === null),

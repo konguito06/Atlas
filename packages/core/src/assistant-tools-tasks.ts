@@ -13,6 +13,7 @@ import {
   lowerFirst,
   quoted,
   recreateTask,
+  reminderInput,
   repeatInput,
   restoreLinks,
   restoreTask,
@@ -25,6 +26,7 @@ import {
 import { describeDueDate, formatLocalDate } from "./dates";
 import { validateExam } from "./exams";
 import { describeRepeat } from "./recurrence";
+import { describeReminder } from "./reminders";
 import {
   EMPTY_TASK_DRAFT,
   PRIORITY_LABELS,
@@ -165,6 +167,7 @@ export const TASK_TOOLS = [
         .describe(
           "How it repeats from its due date; finishing it adds the next one",
         ),
+      reminder: reminderInput.optional(),
     }),
     summary: async (input, context) =>
       [
@@ -175,6 +178,9 @@ export const TASK_TOOLS = [
           `repeating ${lowerFirst(
             describeRepeat(input.dueDate, ruleOf(input.repeat), context.today),
           )}`,
+        input.reminder != null &&
+          input.dueDate &&
+          `reminding you ${lowerFirst(describeReminder(input.reminder))}`,
         ...(await describeLinks(context, input)),
       ]
         .filter(Boolean)
@@ -194,6 +200,7 @@ export const TASK_TOOLS = [
         examId: input.examId ?? null,
         parentId: input.parentId ?? null,
         repeat: input.repeat ? ruleOf(input.repeat) : null,
+        reminder: input.dueDate ? (input.reminder ?? null) : null,
       });
       if (!draft.ok) throw new Error(draft.message);
       const created = await context.data.createTask({
@@ -245,6 +252,7 @@ export const TASK_TOOLS = [
           .describe(
             "How it repeats from its due date; null stops it repeating",
           ),
+        reminder: reminderInput.optional(),
         ...taskLinks,
       })
       .refine(changesSomething, { message: "Say what to change." }),
@@ -269,6 +277,10 @@ export const TASK_TOOLS = [
         change.projectId === null && "take it out of its project",
         change.examId === null && "unlink it from its exam",
         change.parentId === null && "make it a task of its own",
+        change.reminder !== undefined &&
+          (change.reminder === null
+            ? "remove its reminder"
+            : `remind you ${lowerFirst(describeReminder(change.reminder))}`),
         change.repeat === null && "stop it repeating",
         change.repeat &&
           `make it repeat ${lowerFirst(
@@ -316,6 +328,10 @@ export const TASK_TOOLS = [
           change.repeat === undefined
             ? (task.repeat ?? null)
             : change.repeat && ruleOf(change.repeat),
+        reminder:
+          change.reminder === undefined
+            ? (task.reminder ?? null)
+            : change.reminder,
       });
       if (!draft.ok) throw new Error(draft.message);
       const existing = await taskIds(context);
@@ -477,16 +493,25 @@ export const TASK_TOOLS = [
       time: time.optional(),
       location: z.string().max(100).optional(),
       notes: z.string().max(5000).optional(),
+      reminder: reminderInput.optional(),
     }),
-    summary: ({ subject, date: on, time: at }, { today }) =>
-      `Add the exam ${quoted(subject)} on ${formatLocalDate(on, today)}${at ? ` at ${at}` : ""}`,
-    async run({ subject, date: on, time: at, location, notes }, context) {
+    summary: ({ subject, date: on, time: at, reminder }, { today }) =>
+      `Add the exam ${quoted(subject)} on ${formatLocalDate(on, today)}${at ? ` at ${at}` : ""}${
+        reminder != null
+          ? `, reminding you ${lowerFirst(describeReminder(reminder))}`
+          : ""
+      }`,
+    async run(
+      { subject, date: on, time: at, location, notes, reminder },
+      context,
+    ) {
       const draft = validateExam({
         subject,
         date: on,
         time: at ?? null,
         location: location ?? "",
         notes: notes ?? "",
+        reminder: reminder ?? null,
       });
       if (!draft.ok) throw new Error(draft.message);
       const created = await context.data.createExam({
@@ -512,6 +537,7 @@ export const TASK_TOOLS = [
         time: time.nullable().optional(),
         location: z.string().max(100).optional(),
         notes: z.string().max(5000).optional(),
+        reminder: reminderInput.optional(),
       })
       .refine(changesSomething, { message: "Say what to change." }),
     summary: async (change, context) => {
@@ -529,6 +555,10 @@ export const TASK_TOOLS = [
             : "remove the place"),
         change.notes !== undefined &&
           (change.notes.trim() ? "replace its notes" : "clear its notes"),
+        change.reminder !== undefined &&
+          (change.reminder === null
+            ? "remove its reminder"
+            : `remind you ${lowerFirst(describeReminder(change.reminder))}`),
       ].filter(Boolean);
       return `Change the exam ${quoted(exam.subject)}: ${parts.join(", ")}`;
     },
@@ -540,6 +570,10 @@ export const TASK_TOOLS = [
         time: change.time === undefined ? exam.time : change.time,
         location: change.location ?? exam.location,
         notes: change.notes ?? exam.notes,
+        reminder:
+          change.reminder === undefined
+            ? (exam.reminder ?? null)
+            : change.reminder,
       });
       if (!draft.ok) throw new Error(draft.message);
       const saved = await context.data.updateExam(examId, draft.value);

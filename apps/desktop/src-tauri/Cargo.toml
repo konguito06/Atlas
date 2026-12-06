@@ -17,6 +17,8 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde_json = "1"
 # Imported files: the file chooser, and names for the copies ATLAS keeps.
 tauri-plugin-dialog = "2"
+# Reminders: notifications in macOS Notification Centre.
+tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4"] }
 

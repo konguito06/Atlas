@@ -4,6 +4,7 @@ import { App } from "./App";
 import { openAiAccess } from "./lib/assistant-access";
 import { openAtlasData } from "./lib/database";
 import { nativeFileAccess } from "./lib/file-access";
+import { nativeNotifications } from "./lib/notification-access";
 import "./index.css";
 
 const container = document.getElementById("root");
@@ -16,7 +17,12 @@ openAtlasData().then(
   (data) => {
     root.render(
       <StrictMode>
-        <App data={data} assistant={openAiAccess} files={nativeFileAccess} />
+        <App
+          data={data}
+          assistant={openAiAccess}
+          files={nativeFileAccess}
+          notifications={nativeNotifications}
+        />
       </StrictMode>,
     );
   },

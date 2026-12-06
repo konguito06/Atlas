@@ -510,6 +510,118 @@ export function describeAtlasData(
       });
     });
 
+    describe("reminders", () => {
+      test("are kept on events, tasks and exams, and an update without one keeps it", async () => {
+        const eventId = randomUUID();
+        const event = await data.createEvent({
+          id: eventId,
+          workspaceId,
+          title: "Dentist",
+          date: "2030-03-04",
+          startMinute: 600,
+          endMinute: 630,
+          location: "",
+          notes: "",
+          color: "blue",
+          reminder: 15,
+        });
+        expect(event.reminder).toBe(15);
+        const { reminder: _kept, ...withoutReminder } = event;
+        expect(
+          (
+            await data.updateEvent(eventId, {
+              ...withoutReminder,
+              title: "Doctor",
+            })
+          ).reminder,
+        ).toBe(15);
+        expect(
+          (
+            await data.updateEvent(eventId, {
+              ...withoutReminder,
+              reminder: null,
+            })
+          ).reminder,
+        ).toBeUndefined();
+        await data.deleteEvent(eventId);
+
+        const taskId = randomUUID();
+        const task = await data.createTask({
+          id: taskId,
+          workspaceId,
+          title: "Pay rent",
+          notes: "",
+          priority: "none",
+          dueDate: "2030-03-01",
+          dueTime: null,
+          projectId: null,
+          examId: null,
+          parentId: null,
+          reminder: 0,
+        });
+        expect(task.reminder).toBe(0);
+        expect((await data.updateTask(taskId, { reminder: 60 })).reminder).toBe(
+          60,
+        );
+        expect(
+          (await data.updateTask(taskId, { title: "Rent" })).reminder,
+        ).toBe(60);
+        await data.deleteTask(taskId);
+
+        const examId = randomUUID();
+        const exam = await data.createExam({
+          id: examId,
+          workspaceId,
+          subject: "Law",
+          date: "2030-05-01",
+          time: "09:00",
+          location: "",
+          notes: "",
+          reminder: 1440,
+        });
+        expect(exam.reminder).toBe(1440);
+        const { reminder: _examKept, ...examDraft } = exam;
+        expect(
+          (
+            await data.updateExam(examId, {
+              ...examDraft,
+              subject: "Civil law",
+            })
+          ).reminder,
+        ).toBe(1440);
+        await data.deleteExam(examId);
+      });
+
+      test("refuse a reminder more than two days before", async () => {
+        await expect(
+          data.createExam({
+            id: randomUUID(),
+            workspaceId,
+            subject: "Law",
+            date: "2030-05-01",
+            time: null,
+            location: "",
+            notes: "",
+            reminder: 5000,
+          }),
+        ).rejects.toThrow("Could not add the exam.");
+      });
+
+      test("are sent once: those sent are remembered", async () => {
+        const first = `test:${randomUUID()}`;
+        const second = `test:${randomUUID()}`;
+
+        expect(await data.unsentReminders([first, second])).toEqual([
+          first,
+          second,
+        ]);
+        await data.markRemindersSent([first]);
+        await data.markRemindersSent([first]);
+        expect(await data.unsentReminders([first, second])).toEqual([second]);
+        expect(await data.unsentReminders([])).toEqual([]);
+      });
+    });
+
     describe("repeating tasks", () => {
       const base = {
         notes: "Bins out by 8",

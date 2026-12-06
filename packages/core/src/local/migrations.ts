@@ -208,6 +208,20 @@ const MIGRATIONS: string[] = [
   ALTER TABLE tasks ADD COLUMN repeat TEXT;
   ALTER TABLE tasks ADD COLUMN repeat_of TEXT;
   `,
+  // Reminders: minutes before, on events, tasks and exams; and the
+  // reminders already sent, so none is sent twice.
+  `
+  ALTER TABLE events ADD COLUMN reminder INTEGER
+    CHECK (reminder IS NULL OR reminder BETWEEN 0 AND 2880);
+  ALTER TABLE tasks ADD COLUMN reminder INTEGER
+    CHECK (reminder IS NULL OR reminder BETWEEN 0 AND 2880);
+  ALTER TABLE exams ADD COLUMN reminder INTEGER
+    CHECK (reminder IS NULL OR reminder BETWEEN 0 AND 2880);
+  CREATE TABLE sent_reminders (
+    key TEXT PRIMARY KEY,
+    sent_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */
