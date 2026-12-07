@@ -1,12 +1,12 @@
 # ATLAS roadmap
 
-Last updated 2026-12-05. This follows the product structure brief: four sections (Home, Documents, Tasks & Exams, Schedule) with the assistant reached through a sphere on Home, built in the ten steps below. The longer vision (memory, voice, automations, mobile, sync) still stands and is listed at the end.
+Last updated 2026-12-07. This follows the product structure brief: four sections (Home, Documents, Tasks & Exams, Schedule) with the assistant reached through a sphere on Home, built in the ten steps below. The longer vision (memory, voice, automations, mobile, sync) still stands and is listed at the end.
 
 ## Vision in brief
 
 ATLAS is a personal operating system for work and study. Home says what is happening. Documents is where anything is made. Tasks & Exams holds responsibilities. Schedule holds time. The assistant understands all of it and helps through conversation, acting only through typed, permission-checked tools and never without approval.
 
-It should feel like a high-quality Mac app: the official palette (navy, gold, aqua, teal, sand), editorial type, generous space, icon-led navigation, restrained motion. The sphere is the product's signature.
+It should feel like a high-quality Mac app: the Polar and Midnight palettes (decisions 0007 and 0012), editorial type, generous space, icon-led navigation, restrained motion. The sphere is the product's signature.
 
 Rules that hold throughout: one coherent feature at a time; no fake features and no fake AI; the app works offline and without an account; data access stays behind `AtlasData`; AI keys stay on a server.
 
@@ -52,6 +52,22 @@ Today ATLAS stores plans and answers questions; it does not yet plan with you or
 9. **Outside calendars.** Done (decision 0011): Google, iCloud or any calendar's iCal link, added in Settings, downloaded every 30 minutes and shown read-only in Schedule, on Home and to the assistant, which plans around them. Still to come: adding events to them, which needs each provider's sign-in.
 10. **Beyond study and work.** Habits done: a fourth area in Tasks & Exams, ticked off day by day with streaks and the last 30 days, a Home card, and assistant tools (briefings mention them). Journal done: one entry a day in Documents, with a mood, found by search, read by the assistant only when a question needs it. Goals done: a fifth area in Tasks & Exams, measured by a number, linked tasks and projects, and habits, which the assistant reads and plans towards. Step done; health, money or shopping only if they earn their place.
 11. **Looking back.** Done: Review in Schedule shows a week next to the one before (time in blocks by project or subject, tasks finished and left, habits, moods), Review my week asks the assistant, and `review_week` feeds last week into planning.
+
+## Next: design overhaul, then ATLAS everywhere
+
+Every step above is built. What comes next, in this order:
+
+12. **Design and motion overhaul.** The whole app made to feel like a product from an exceptional design team, Apple × Linear × Notion with a JARVIS touch around the assistant, **keeping the Polar and Midnight palettes and the 60/30/10 rule exactly**. Done in stages, each checked in both themes and committed on its own:
+    1. Research and audit: award-winning sites and the best productivity apps, and the app as it is (`docs/design/research.md`).
+    2. Foundation: motion tokens (durations, easings, springs), type scale, surfaces, buttons, inputs, dialogs, menus, tooltips, tick boxes.
+    3. Home: a calmer command centre with a clear hierarchy, fewer boxes.
+    4. The Atlas sphere: idle life and cursor response, hover, a JARVIS activation that turns the sphere into the assistant's space, distinct listening, thinking and responding states, and a closing that draws the particles back into the sphere.
+    5. Documents, Tasks & Exams, Schedule, the sidebar and Settings, each brought to the same standard.
+    6. Motion across the app: section changes, lists, completion, dragging, the command palette, loading states.
+    7. Quality: both themes, window sizes, reduced motion, tests.
+13. **Menu-bar mode.** ATLAS keeps running with its window closed: reminders and quick capture work then too, and a morning briefing can be waiting.
+14. **Voice.** Speaking to Atlas (the microphone button is in place) and, optionally, hearing it answer.
+15. **Sync and mobile.** A server copy of the data with explicit conflict resolution (decision 0002), then the iPhone and iPad apps on the shared core.
 
 ## Open questions
 
