@@ -398,6 +398,20 @@
 }
 
 /*
+ * While Atlas is open the workspace recedes a little behind it, and comes
+ * forward again as Atlas closes back into its sphere.
+ */
+#root {
+  transition:
+    scale var(--motion-slower) var(--ease-spring),
+    filter var(--motion-slower) var(--ease-atlas);
+}
+#root[data-atlas="open"] {
+  scale: 0.975;
+  filter: saturate(0.85);
+}
+
+/*
  * Reduced motion keeps what explains a change (fades) and drops what moves
  * or scales.
  */

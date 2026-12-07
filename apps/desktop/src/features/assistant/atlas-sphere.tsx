@@ -10,6 +10,10 @@ interface AtlasSphereProps {
   open?: number;
   /** How large it is drawn, as a share of its full size: 0 to 1. */
   grow?: number;
+  /** Each change sends a burst of energy through it. */
+  pulse?: number;
+  /** Turns towards the cursor and quickens under it. */
+  interactive?: boolean;
   className?: string;
 }
 
@@ -22,6 +26,8 @@ export function AtlasSphere({
   size = 96,
   open = 0,
   grow = 1,
+  pulse = 0,
+  interactive = false,
   className,
 }: AtlasSphereProps) {
   return (
@@ -30,6 +36,8 @@ export function AtlasSphere({
       size={size}
       open={open}
       grow={grow}
+      pulse={pulse}
+      interactive={interactive}
       className={className}
     />
   );

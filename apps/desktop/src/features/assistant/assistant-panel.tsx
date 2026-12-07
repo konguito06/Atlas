@@ -49,9 +49,19 @@ const SUGGESTIONS: Array<{ text: string; icon: LucideIcon }> = [
   { text: "Create a task", icon: ListPlus },
 ];
 
-/** The drawing the sphere is made in, and how long opening takes. */
+/**
+ * The drawing the sphere is made in, and the timing of Atlas opening and
+ * closing (docs/design/research.md). Opening: the sphere switches on where
+ * it is (ACTIVATE_MS), then travels to the centre and grows as the space
+ * opens out of it (OPEN_MS), coming apart into orbits halfway. Closing: the
+ * orbits collapse inwards (GATHER_MS), then the sphere travels home as the
+ * space closes back into it (RETURN_MS).
+ */
 const STAGE = 360;
+const ACTIVATE_MS = 170;
 const OPEN_MS = 900;
+const GATHER_MS = 300;
+const RETURN_MS = 620;
 
 const reducedMotion = () =>
   typeof window.matchMedia === "function" &&
@@ -106,7 +116,7 @@ export function AssistantPanel({
       setShown(false);
       setClosing(false);
       onOpenChange(false);
-    }, OPEN_MS * 0.75);
+    }, GATHER_MS + RETURN_MS);
   }
 
   if (!shown) return null;
@@ -177,7 +187,26 @@ function AtlasAiMode({
 
   // Grow from where the sphere was: start there, then move to the centre.
   const [from, setFrom] = useState<string>();
+  // The centre of the sphere on Home, where the space opens from.
+  const [seed, setSeed] = useState<{ x: number; y: number }>();
   const [burst, setBurst] = useState(false);
+  // Closing: the orbits gather first, then the sphere goes home.
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => setReturning(true), GATHER_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
+
+  // The workspace behind recedes a little while Atlas is open.
+  useEffect(() => {
+    const root = document.getElementById("root");
+    if (!root || reducedMotion()) return;
+    root.dataset.atlas = closing ? "closing" : "open";
+    return () => {
+      delete root.dataset.atlas;
+    };
+  }, [closing]);
   // How large the sphere is drawn before it has grown: the small sphere's
   // size when it grows out of one, a seed otherwise.
   const [startGrow, setStartGrow] = useState(0.2);
@@ -194,15 +223,25 @@ function AtlasAiMode({
       const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
       const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
       setFrom(`translate(${dx}px, ${dy}px)`);
+      setSeed({
+        x: origin.left + origin.width / 2,
+        y: origin.top + origin.height / 2,
+      });
     }
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => setEntered(true)),
+    // It switches on where it is, a beat, before it moves.
+    const delay = origin && !reducedMotion() ? ACTIVATE_MS : 0;
+    const enter = window.setTimeout(
+      () => requestAnimationFrame(() => setEntered(true)),
+      delay,
     );
     // It comes apart once it has nearly grown to its place.
-    const burst = window.setTimeout(() => setBurst(true), OPEN_MS * 0.5);
-    const timer = window.setTimeout(() => settle.current(), OPEN_MS);
+    const burst = window.setTimeout(
+      () => setBurst(true),
+      delay + OPEN_MS * 0.45,
+    );
+    const timer = window.setTimeout(() => settle.current(), delay + OPEN_MS);
     return () => {
-      cancelAnimationFrame(frame);
+      window.clearTimeout(enter);
       window.clearTimeout(burst);
       window.clearTimeout(timer);
     };
@@ -239,7 +278,12 @@ function AtlasAiMode({
     setDraft("");
   }
 
-  const away = closing || !entered;
+  // The sphere is at home before it has entered and once it is returning;
+  // the space and the words go as soon as closing starts.
+  const away = returning || !entered;
+  const hidden = closing || !entered;
+  // The space opens as a circle out of the sphere, and closes back into it.
+  const reveal = seed ? `${seed.x}px ${seed.y}px` : "50% 50%";
   const statusText = !connected
     ? "Not connected yet."
     : approval
@@ -261,9 +305,20 @@ function AtlasAiMode({
       <div
         aria-hidden="true"
         className={cn(
-          "absolute inset-0 -z-10 bg-background/92 backdrop-blur-2xl transition-opacity duration-700 ease-atlas motion-reduce:transition-none",
-          away ? "opacity-0" : "opacity-100",
+          "absolute inset-0 -z-10 bg-background/92 backdrop-blur-2xl transition-[opacity,clip-path] motion-reduce:transition-none",
+          hidden ? "opacity-0" : "opacity-100",
         )}
+        style={{
+          clipPath: hidden
+            ? `circle(${seed ? 40 : 0}px at ${reveal})`
+            : `circle(150% at ${reveal})`,
+          transitionDuration: hidden
+            ? `${GATHER_MS + RETURN_MS}ms`
+            : `${OPEN_MS + 200}ms`,
+          transitionTimingFunction: hidden
+            ? "cubic-bezier(0.55, 0, 0.45, 1)"
+            : "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        }}
       />
       <div
         data-tauri-drag-region
@@ -314,8 +369,16 @@ function AtlasAiMode({
               height: STAGE,
               marginTop: -(STAGE - (talking ? 144 : 304)) / 2,
               // Placed at the corner at once, then grown to the centre: only
-              // the growing is animated.
-              transitionDuration: entered ? `${OPEN_MS}ms` : "0ms",
+              // the growing is animated. Going home it speeds up into the
+              // corner, then lands.
+              transitionDuration: !entered
+                ? "0ms"
+                : returning
+                  ? `${RETURN_MS}ms`
+                  : `${OPEN_MS}ms`,
+              transitionTimingFunction: returning
+                ? "cubic-bezier(0.6, 0, 0.25, 1)"
+                : "cubic-bezier(0.2, 0.8, 0.2, 1)",
               transform: away && from ? from : talking ? "scale(0.46)" : "none",
             }}
           >
@@ -324,6 +387,7 @@ function AtlasAiMode({
               size={STAGE}
               open={burst && !closing ? 1 : 0}
               grow={away ? startGrow : 1}
+              pulse={1}
             />
           </div>
         </div>
@@ -331,7 +395,9 @@ function AtlasAiMode({
         <div
           className={cn(
             "text-center transition-[opacity,transform] duration-500 ease-atlas motion-reduce:transition-none",
-            away ? "translate-y-2 opacity-0" : "opacity-100 delay-300",
+            hidden
+              ? "translate-y-2 opacity-0 duration-200"
+              : "opacity-100 delay-300",
           )}
         >
           <h2
@@ -358,7 +424,7 @@ function AtlasAiMode({
                 <li
                   key={message.id}
                   className={cn(
-                    "max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap",
+                    "atlas-enter max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap",
                     message.role === "user"
                       ? "justify-self-end rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-accent-foreground"
                       : "justify-self-start",
@@ -387,7 +453,7 @@ function AtlasAiMode({
               </p>
             )}
             {approval && (
-              <fieldset className="mt-4 rounded-xl border border-border bg-card p-3.5 shadow-card">
+              <fieldset className="atlas-enter mt-4 rounded-xl border border-border bg-card p-3.5 shadow-card">
                 <legend className="sr-only">Approval</legend>
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span
@@ -425,9 +491,9 @@ function AtlasAiMode({
         <div
           className={cn(
             "transition-[opacity,transform] duration-500 ease-atlas motion-reduce:transition-none",
-            !away && "delay-[400ms]",
+            !hidden && "delay-[400ms]",
             talking ? "mt-4" : "mt-8",
-            away ? "translate-y-3 opacity-0" : "opacity-100",
+            hidden ? "translate-y-3 opacity-0 duration-200" : "opacity-100",
           )}
         >
           <form onSubmit={handleSubmit} className="group relative">
