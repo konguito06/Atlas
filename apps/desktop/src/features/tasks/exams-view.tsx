@@ -106,7 +106,10 @@ export function ExamsView({
       {upcoming.length > 0 && (
         <div className="mt-10">
           <h2 className="font-heading text-xl">Upcoming</h2>
-          <ul aria-label="Upcoming" className="mt-2 divide-y divide-border">
+          <ul
+            aria-label="Upcoming"
+            className="atlas-stagger mt-2 divide-y divide-border"
+          >
             {upcoming.map(row)}
           </ul>
         </div>

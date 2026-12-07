@@ -215,7 +215,10 @@ export function TasksView({
             {showDone ? "Hide" : "Show"} done ({groups.done.length})
           </Button>
           {showDone && (
-            <ul aria-label="Done" className="mt-1 divide-y divide-border">
+            <ul
+              aria-label="Done"
+              className="atlas-stagger mt-1 divide-y divide-border"
+            >
               {rows(groups.done)}
             </ul>
           )}
@@ -293,7 +296,10 @@ function Group({
   return (
     <div className="mt-10">
       <h2 className="font-heading text-xl">{title}</h2>
-      <ul aria-label={title} className="mt-2 divide-y divide-border">
+      <ul
+        aria-label={title}
+        className="atlas-stagger mt-2 divide-y divide-border"
+      >
         {children}
       </ul>
     </div>

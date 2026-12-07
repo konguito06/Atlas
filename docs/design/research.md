@@ -8,22 +8,22 @@ Roadmap step 12, written 2026-12-07. The palettes (Polar, decision 0007; Midnigh
 - **animate**, **animation-performance**, **review-animations**, **emil-design-eng**, **charles-ux-animation** (installed): the decision order for each animation, keeping the canvas off the main thread's way, and the polish checklist.
 - **web-design-guidelines** (installed): the accessibility and interface audit.
 - **playwright** (MCP): looking at references and at every screen of ATLAS in both themes.
-No new skills were installed: the ones above cover design, motion and performance; others found are repetitions of them.
+  No new skills were installed: the ones above cover design, motion and performance; others found are repetitions of them.
 
 ## References
 
 Looked at directly (2026-12-07): Linear, Raycast, Godly, Awwwards (behind a cookie wall). From the products themselves: macOS apps, Things 3, Notion, Notion Calendar, Arc, Craft, Superhuman.
 
-| Reference | What makes it exceptional | Technique | For ATLAS |
-|---|---|---|---|
-| Linear | Hierarchy from type, not boxes; one surface and hairlines; metadata quiet and right-aligned | Lists without containers; 13 px UI text, low-contrast labels; instant hover, no transition on press | Section pages lose their boxes: headings, hairlines, right-aligned metadata |
-| Raycast | A single brand colour carrying the whole identity; grain-like particles | Particles built from many tiny dots with depth falloff; light emitted, not drawn | The sphere: more, finer particles, light that comes from density, red only as sparks |
-| Things 3 | Calm; completion is a small celebration | The tick box fills with a spring, the row settles away a beat later | Tick boxes pop; done rows fade instead of jumping |
-| Notion Calendar | Time is easy to read at a glance | Thin hour lines, the now line as the one strong mark, events with a solid left edge | Calendar blocks with a coloured edge; quieter grid lines |
-| Arc | Space-making transitions | The new view grows from what was clicked | Atlas grows from the sphere and returns into it |
-| macOS (Sonoma–Tahoe) | Materials and depth | Sheets materialise (scale + blur), menus anchor to their trigger, spring defaults with no overshoot | Dialogs materialise; one set of springs for all UI |
-| Superhuman / Craft | Speed and writing comfort | Keyboard first; a writing column with generous measure | The editor's column, toolbar that recedes while typing |
-| Godly (curated sites) | Restraint: one strong idea per page | Large type, generous space, motion only where it explains | One focal point per screen: Home's is today, Atlas's is the sphere |
+| Reference             | What makes it exceptional                                                                   | Technique                                                                                           | For ATLAS                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Linear                | Hierarchy from type, not boxes; one surface and hairlines; metadata quiet and right-aligned | Lists without containers; 13 px UI text, low-contrast labels; instant hover, no transition on press | Section pages lose their boxes: headings, hairlines, right-aligned metadata          |
+| Raycast               | A single brand colour carrying the whole identity; grain-like particles                     | Particles built from many tiny dots with depth falloff; light emitted, not drawn                    | The sphere: more, finer particles, light that comes from density, red only as sparks |
+| Things 3              | Calm; completion is a small celebration                                                     | The tick box fills with a spring, the row settles away a beat later                                 | Tick boxes pop; done rows fade instead of jumping                                    |
+| Notion Calendar       | Time is easy to read at a glance                                                            | Thin hour lines, the now line as the one strong mark, events with a solid left edge                 | Calendar blocks with a coloured edge; quieter grid lines                             |
+| Arc                   | Space-making transitions                                                                    | The new view grows from what was clicked                                                            | Atlas grows from the sphere and returns into it                                      |
+| macOS (Sonoma–Tahoe)  | Materials and depth                                                                         | Sheets materialise (scale + blur), menus anchor to their trigger, spring defaults with no overshoot | Dialogs materialise; one set of springs for all UI                                   |
+| Superhuman / Craft    | Speed and writing comfort                                                                   | Keyboard first; a writing column with generous measure                                              | The editor's column, toolbar that recedes while typing                               |
+| Godly (curated sites) | Restraint: one strong idea per page                                                         | Large type, generous space, motion only where it explains                                           | One focal point per screen: Home's is today, Atlas's is the sphere                   |
 
 ## Audit of ATLAS (both themes)
 

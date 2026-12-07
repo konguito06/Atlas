@@ -164,7 +164,10 @@ export function HabitsView({
       )}
 
       {list.length > 0 && (
-        <ul aria-label="Habits" className="mt-10 divide-y divide-border">
+        <ul
+          aria-label="Habits"
+          className="atlas-stagger mt-10 divide-y divide-border"
+        >
           {list.map(row)}
         </ul>
       )}

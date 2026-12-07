@@ -139,7 +139,10 @@ export function GoalsView({
       )}
 
       {active.length > 0 && (
-        <ul aria-label="Goals" className="mt-8 divide-y divide-border">
+        <ul
+          aria-label="Goals"
+          className="atlas-stagger mt-8 divide-y divide-border"
+        >
           {active.map(row)}
         </ul>
       )}

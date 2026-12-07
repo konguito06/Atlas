@@ -338,10 +338,25 @@ function animate(
   }
 
   if (still) {
+    // Held still, but redrawn when what it shows changes (its size, how
+    // open it is), so it is always the right picture.
     scene.turn = 0.6;
     scene.mood = "idle";
-    render(context, scene);
-    return () => {};
+    let drawn = "";
+    const check = () => {
+      const { open, grow } = live.current;
+      const key = `${open}:${grow}`;
+      if (key !== drawn) {
+        drawn = key;
+        scene.shown = open;
+        scene.size = grow;
+        scene.colours = readColours();
+        render(context, scene);
+      }
+      request = requestAnimationFrame(check);
+    };
+    check();
+    return () => cancelAnimationFrame(request);
   }
   request = requestAnimationFrame(draw);
   return () => cancelAnimationFrame(request);

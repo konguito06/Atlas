@@ -479,5 +479,6 @@ docs/
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 | [0012](docs/decisions/0012-midnight-dark-palette.md)                                  | The dark theme's own palette, Midnight                                       |
+| [0013](docs/decisions/0013-motion-system-and-the-atlas-sequence.md)                   | One motion system, and Atlas as a single movement                            |
 
 The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Every step of the roadmap is built; what remains is listed there (sync and mobile, voice, menu-bar mode).

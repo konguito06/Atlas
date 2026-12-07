@@ -291,7 +291,7 @@ export function LibraryView({
               {found.length > 0 && (
                 <ul
                   aria-label="Documents"
-                  className="mt-6 divide-y divide-border"
+                  className="atlas-stagger mt-6 divide-y divide-border"
                 >
                   {found.map((document) => (
                     <DocumentRow

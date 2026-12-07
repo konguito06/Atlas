@@ -57,7 +57,7 @@ Today ATLAS stores plans and answers questions; it does not yet plan with you or
 
 Every step above is built. What comes next, in this order:
 
-12. **Design and motion overhaul.** The whole app made to feel like a product from an exceptional design team, Apple × Linear × Notion with a JARVIS touch around the assistant, **keeping the Polar and Midnight palettes and the 60/30/10 rule exactly**. Done in stages, each checked in both themes and committed on its own:
+12. **Design and motion overhaul.** Stages 1 to 7 done on 2026-12-07 (decision 0013): research and audit, the motion and type foundation, Home, the Atlas sequence, navigation, tasks, calendar and editor polish, motion across the app, and a quality pass. Further polish continues section by section. The whole app made to feel like a product from an exceptional design team, Apple × Linear × Notion with a JARVIS touch around the assistant, **keeping the Polar and Midnight palettes and the 60/30/10 rule exactly**. Done in stages, each checked in both themes and committed on its own:
     1. Research and audit: award-winning sites and the best productivity apps, and the app as it is (`docs/design/research.md`).
     2. Foundation: motion tokens (durations, easings, springs), type scale, surfaces, buttons, inputs, dialogs, menus, tooltips, tick boxes.
     3. Home: a calmer command centre with a clear hierarchy, fewer boxes.
