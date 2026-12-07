@@ -60,6 +60,13 @@ export function DocumentEditor({ initial, onSave }: DocumentEditorProps) {
     }
   }, []);
 
+  // While words are coming, the toolbar recedes; a pause brings it back.
+  const [typing, setTyping] = useState(false);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(typingTimer.current), []);
+
   const editor = useEditor({
     extensions: editorExtensions,
     content: initial,
@@ -83,6 +90,9 @@ export function DocumentEditor({ initial, onSave }: DocumentEditorProps) {
         return;
       }
       pending.current = parsed.document;
+      setTyping(true);
+      clearTimeout(typingTimer.current);
+      typingTimer.current = setTimeout(() => setTyping(false), 1400);
       setWords(countWords(documentToPlainText(parsed.document)));
       setSaveState("unsaved");
       clearTimeout(timer.current);
@@ -99,7 +109,10 @@ export function DocumentEditor({ initial, onSave }: DocumentEditorProps) {
 
   return (
     <div>
-      <div className="sticky top-0 z-[5] -mx-2 bg-background/90 px-2 py-2 backdrop-blur">
+      <div
+        data-typing={typing ? "" : undefined}
+        className="sticky top-0 z-[5] -mx-2 bg-background/90 px-2 py-2 backdrop-blur transition-opacity duration-(--motion-slow) focus-within:opacity-100 hover:opacity-100 data-typing:opacity-35"
+      >
         <EditorToolbar editor={editor} />
       </div>
 

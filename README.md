@@ -90,7 +90,7 @@ A note opens in a rich-text editor that saves by itself as you type, with a word
 
 - **Blocks:** paragraphs, headings (three levels), bullet lists, numbered lists, checklists (all can nest), quotes, code blocks and dividers.
 - **Marks:** bold, italic, underline, strikethrough, inline code and links (http, https and mailto only).
-- **Toolbar:** every block and mark above, plus link, undo and redo.
+- **Toolbar:** every block and mark above, plus link, undo and redo. It stays at the top while scrolling and recedes while you type, coming back when you pause or point at it.
 - **Markdown shortcuts** while typing, such as `#` for a heading, `-` for a list, `[ ]` for a checklist, `>` for a quote and ` ``` ` for code.
 
 Above the text: the title (Enter finishes it), the folder it is filed in, the favourite star, **Move to Trash**, and what it is linked to.
@@ -145,7 +145,7 @@ Five areas, chosen at the top.
 
 - **Add a task** by typing its title.
 - Tasks are listed in groups: **Overdue** (from the day after the due date), **Today**, **Upcoming**, **No date** (most important first) and **Done** (most recently finished first).
-- Ticking a task marks it done; it records when.
+- Ticking a task marks it done; it records when. The box fills and a line is drawn through the title, and a moment later the task moves to Done (at once when macOS reduces motion).
 - Opening a task shows everything about it: title, notes, due date and time (a time needs a date), priority (no priority, low, medium, high), status (to do, in progress, done), project, an optional exam it prepares for, and its documents. Fields save together with **Save**.
 - **Subtasks:** one level, added, ticked and removed inside the task. Deleting a task deletes its subtasks.
 - **Repeating tasks:** a task with a due date can repeat, with the same rules as events (every so many days, weeks on chosen weekdays, months or years, forever or until a date). It shows a repeat icon in the list. Ticking it done adds the next one: the same task, due on the rule's next date that has not already passed (so a late one skips what was missed), with its subtasks unticked. The finished one stops repeating, so reopening it adds nothing more. A subtask cannot repeat; a task without a due date is told it needs one.

@@ -81,7 +81,14 @@ export function Sidebar({
 }: SidebarProps) {
   const compact = mode === "compact";
 
-  function item({ page: target, label, icon: Icon, key }: Section) {
+  // The four sections share one selection, which slides to the current
+  // one; Settings, on its own below, is marked in place.
+  const sectionIndex = SECTIONS.findIndex((section) => section.page === page);
+
+  function item(
+    { page: target, label, icon: Icon, key }: Section,
+    sliding = false,
+  ) {
     const count = target === "tasks" ? dueCount : 0;
     const current = page === target;
     return (
@@ -107,11 +114,14 @@ export function Sidebar({
               "group relative flex h-9 w-full items-center gap-3 rounded-lg text-sm outline-none transition-[background-color,color,scale] duration-150 select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.97] motion-reduce:active:scale-100",
               compact ? "justify-center" : "px-2.5",
               current
-                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                ? cn(
+                    "font-medium text-sidebar-accent-foreground",
+                    !sliding && "bg-sidebar-accent",
+                  )
                 : "text-sidebar-foreground/70 hover:bg-foreground/6 hover:text-sidebar-foreground",
             )}
           >
-            {current && (
+            {current && !sliding && (
               <span
                 aria-hidden="true"
                 className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-signal"
@@ -216,7 +226,22 @@ export function Sidebar({
           aria-label="Sections"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3"
         >
-          <ul className="grid gap-0.5">{SECTIONS.map(item)}</ul>
+          <ul className="relative grid gap-0.5">
+            <li
+              aria-hidden="true"
+              role="presentation"
+              className={cn(
+                "pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-accent transition-[translate,opacity] duration-(--motion-base) ease-spring motion-reduce:transition-none",
+                sectionIndex < 0 && "opacity-0",
+              )}
+              style={{
+                translate: `0 calc(${Math.max(sectionIndex, 0)} * 2.375rem)`,
+              }}
+            >
+              <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-signal" />
+            </li>
+            {SECTIONS.map((section) => item(section, true))}
+          </ul>
           <div className="mt-4 border-t border-sidebar-border pt-4">
             <Tooltip
               label={
@@ -254,7 +279,9 @@ export function Sidebar({
               </button>
             </Tooltip>
           </div>
-          <ul className="mt-auto grid gap-0.5 pt-4">{APP.map(item)}</ul>
+          <ul className="mt-auto grid gap-0.5 pt-4">
+            {APP.map((section) => item(section))}
+          </ul>
         </nav>
 
         <div className="border-t border-sidebar-border px-3 py-2">

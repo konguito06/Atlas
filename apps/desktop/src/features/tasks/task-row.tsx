@@ -5,6 +5,7 @@ import {
   type Task,
 } from "@atlas/core";
 import { Repeat } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { ENTRY_COLORS } from "@/features/timetable/entry-colors";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +22,18 @@ interface TaskRowProps {
   onOpen?: () => void;
 }
 
-/** One task in a list: a tick box, its title and what matters about it. */
+/** How long a ticked task shows itself done before it moves to Done. */
+const SETTLE_MS = 420;
+
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * One task in a list: a tick box, its title and what matters about it.
+ * Ticking it off is a small moment: the box fills, a line is drawn through
+ * the title, and only then does the task move to where done tasks go.
+ */
 export function TaskRow({
   task,
   today,
@@ -31,12 +43,44 @@ export function TaskRow({
   onToggle,
   onOpen,
 }: TaskRowProps) {
-  const done = task.status === "done";
+  // Ticked, and showing it, before the change is passed on.
+  const [settling, setSettling] = useState(false);
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const toggle = useRef(onToggle);
+  toggle.current = onToggle;
+  // Leaving the list mid-way still ticks it off.
+  useEffect(
+    () => () => {
+      if (pending.current !== undefined) {
+        clearTimeout(pending.current);
+        toggle.current();
+      }
+    },
+    [],
+  );
+  const done = task.status === "done" || settling;
+
+  function handleToggle() {
+    if (settling) return;
+    if (task.status === "done" || reducedMotion()) {
+      onToggle();
+      return;
+    }
+    setSettling(true);
+    pending.current = setTimeout(() => {
+      pending.current = undefined;
+      setSettling(false);
+      toggle.current();
+    }, SETTLE_MS);
+  }
+
   const title = (
     <span
       className={cn(
-        "block truncate",
-        done && "text-muted-foreground line-through",
+        "atlas-strike block truncate transition-colors duration-(--motion-base)",
+        done && "text-muted-foreground",
+        done && "atlas-strike-on",
+        settling && "atlas-strike-drawing",
       )}
     >
       {task.title}
@@ -44,12 +88,17 @@ export function TaskRow({
   );
 
   return (
-    <li className="flex items-center gap-3 py-2 text-sm">
+    <li
+      className={cn(
+        "flex items-center gap-3 py-2 text-sm transition-opacity duration-(--motion-slow)",
+        settling && "opacity-70",
+      )}
+    >
       <input
         type="checkbox"
         checked={done}
         aria-label={`Mark ${task.title} as ${done ? "not done" : "done"}`}
-        onChange={onToggle}
+        onChange={handleToggle}
         className="atlas-check"
       />
       {onOpen ? (

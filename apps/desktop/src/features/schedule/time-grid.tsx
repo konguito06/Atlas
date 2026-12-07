@@ -280,6 +280,14 @@ export function TimeGrid({
                   const bottom = offset(Math.min(item.endMinute, lastMinute));
                   const content = (
                     <>
+                      {/* A solid edge in the block's colour reads at a glance. */}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute inset-y-1 left-1 w-[3px] rounded-full",
+                          ENTRY_COLORS[item.color].swatch,
+                        )}
+                      />
                       <span className="block truncate font-medium">
                         {item.title}
                       </span>
@@ -295,7 +303,7 @@ export function TimeGrid({
                     </>
                   );
                   const block = cn(
-                    "flex h-full w-full flex-col justify-start overflow-hidden rounded-md border px-1.5 py-1 text-left text-xs",
+                    "relative flex h-full w-full flex-col justify-start overflow-hidden rounded-md border py-1 pr-1.5 pl-3 text-left text-xs transition-[background-color,box-shadow] duration-(--motion-fast)",
                     ENTRY_COLORS[item.color].block,
                   );
                   const isDragged =

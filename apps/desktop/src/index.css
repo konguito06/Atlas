@@ -398,6 +398,23 @@
 }
 
 /*
+ * A line through what is done. Drawn across, left to right, when a task is
+ * ticked off; simply there for tasks already done.
+ */
+.atlas-strike {
+  background:
+    linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0% 1px;
+  width: fit-content;
+  max-width: 100%;
+}
+.atlas-strike-on {
+  background-size: 100% 1px;
+}
+.atlas-strike-drawing {
+  transition: background-size var(--motion-slow) var(--ease-spring);
+}
+
+/*
  * While Atlas is open the workspace recedes a little behind it, and comes
  * forward again as Atlas closes back into its sphere.
  */
