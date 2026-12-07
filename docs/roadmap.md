@@ -51,7 +51,7 @@ Today ATLAS stores plans and answers questions; it does not yet plan with you or
 8. **Capture from anywhere.** Done (decision 0010): Control-Option-Space brings ATLAS forward with quick capture, which reads a line such as "dentist next Tuesday 3pm" on the device into a task or an event, shows what it read, and adds it. Still to come with the menu-bar mode: capture with the window closed.
 9. **Outside calendars.** Done (decision 0011): Google, iCloud or any calendar's iCal link, added in Settings, downloaded every 30 minutes and shown read-only in Schedule, on Home and to the assistant, which plans around them. Still to come: adding events to them, which needs each provider's sign-in.
 10. **Beyond study and work.** Habits done: a fourth area in Tasks & Exams, ticked off day by day with streaks and the last 30 days, a Home card, and assistant tools (briefings mention them). Journal done: one entry a day in Documents, with a mood, found by search, read by the assistant only when a question needs it. Goals done: a fifth area in Tasks & Exams, measured by a number, linked tasks and projects, and habits, which the assistant reads and plans towards. Step done; health, money or shopping only if they earn their place.
-11. **Looking back.** A weekly review and time spent per project or subject, fed back into planning.
+11. **Looking back.** Done: Review in Schedule shows a week next to the one before (time in blocks by project or subject, tasks finished and left, habits, moods), Review my week asks the assistant, and `review_week` feeds last week into planning.
 
 ## Open questions
 

@@ -28,6 +28,7 @@ export * from "./local/sql-database";
 export * from "./openai";
 export * from "./recurrence";
 export * from "./reminders";
+export * from "./review";
 export * from "./schedule";
 export * from "./search";
 export * from "./supabase";

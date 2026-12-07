@@ -4,18 +4,20 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TimetableView } from "@/features/timetable/timetable-view";
 import { CalendarView } from "./calendar-view";
 import { PlanView } from "./plan-view";
+import { ReviewView } from "./review-view";
 
 const AREAS = [
   { value: "plan", label: "Plan" },
   { value: "calendar", label: "Calendar" },
   { value: "timetable", label: "Timetable" },
+  { value: "review", label: "Review" },
 ] as const;
 export type ScheduleArea = (typeof AREAS)[number]["value"];
 
 /**
  * The Schedule section. The plan is one day as a timeline to work through;
  * the calendar shows everything by date; the timetable is where the weekly
- * routine it repeats is set up.
+ * routine it repeats is set up; the review looks back at a week.
  */
 export function ScheduleView({
   data,
@@ -73,6 +75,13 @@ export function ScheduleView({
       )}
       {area === "timetable" && (
         <TimetableView data={data} workspaceId={workspaceId} />
+      )}
+      {area === "review" && (
+        <ReviewView
+          data={data}
+          workspaceId={workspaceId}
+          onAskAtlas={onAskAtlas}
+        />
       )}
     </>
   );

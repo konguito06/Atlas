@@ -1638,3 +1638,39 @@ describe("goals", () => {
     ).rejects.toThrow("no habit");
   });
 });
+
+test("a week is reviewed next to the week before", async () => {
+  await data.createProject({
+    id: "p",
+    workspaceId,
+    name: "LBAW",
+    color: "green",
+  });
+  await addTask("t", "Report", { projectId: "p" });
+  for (const [id, date] of [
+    ["this", "2026-11-10"],
+    ["before", "2026-11-03"],
+    ["before2", "2026-11-04"],
+  ] as const) {
+    await data.createEvent({
+      id,
+      workspaceId,
+      title: "Report",
+      date,
+      startMinute: 600,
+      endMinute: 690,
+      location: "",
+      notes: "",
+      color: "green",
+      taskId: "t",
+    });
+  }
+  expect(await run("review_week", {})).toMatchObject({
+    week: `${day("2026-11-09")} to ${day("2026-11-15")}`,
+    timeInBlocks: "1 h 30 min",
+    timeInBlocksWeekBefore: "3 h",
+    byProjectOrSubject: [
+      { name: "LBAW", time: "1 h 30 min", weekBefore: "3 h" },
+    ],
+  });
+});

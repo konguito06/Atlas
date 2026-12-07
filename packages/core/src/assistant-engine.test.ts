@@ -120,6 +120,7 @@ test("every tool that can change something asks the person first", () => {
     "list_documents",
     "read_document",
     "find_free_time",
+    "review_week",
     "review_day",
     "list_habits",
     "read_journal",

@@ -182,7 +182,7 @@ Not a separate kind of item: a single line of time made from open tasks with a d
 
 ### Schedule
 
-Three areas, chosen at the top. Schedule opens on the plan; a link to a date or an event opens the calendar.
+Four areas, chosen at the top. Schedule opens on the plan; a link to a date or an event opens the calendar.
 
 #### Plan
 
@@ -216,6 +216,16 @@ Only events are edited from the calendar; timetable classes, exams and tasks are
 A document's auto-delete waits for a repeating event's last date, and never happens for one that repeats forever.
 
 Every event can have a **reminder** (15 minutes before by default for new ones); each date of a repeating event is reminded on its own.
+
+#### Review
+
+Looking back at a week, Monday to Sunday, as it went up to today. It opens on this week, or on Mondays on the week just gone; ← goes back, **This week** returns.
+
+- **Figures:** time in blocks, tasks finished (each next to the week before), habit days kept, and time in timetable classes.
+- **Time by project or subject:** the time blocks for tasks and exams that fell in the week, by the task's project, or the exam's subject (or a task's exam), with a bar each and the week before beside it. Blocks are counted as planned; move or shorten them when plans change.
+- **How it felt:** each day's mood from the journal.
+- **Finished** and **Left open** (due that week, up to today, not done), and each habit's days kept.
+- **Review my week** asks Atlas for a written review: what went well, what slipped, and one or two changes for next week. When it plans a week, it looks at the last one first and gives more time to what was neglected.
 
 ### Reminders
 
@@ -261,7 +271,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 
 | Area               | What it can do                                                                                                                                                                                                                                                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Look up            | `get_schedule` (up to 14 days), `find_free_time`, `review_day`, `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                                                                  |
+| Look up            | `get_schedule` (up to 14 days), `find_free_time`, `review_day`, `review_week`, `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                                                   |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects; move several tasks to another day at once (`move_tasks`)          |
 | Journal            | Read the journal over up to 31 days (`read_journal`), only when a question needs it; add to or rewrite a day's entry and set its mood (`write_journal`), today or earlier                                                                                                                                              |
 | Goals              | See each goal's date, measure, links and progress (`list_goals`); add, change (including recording progress on the measure, and marking achieved), link and unlink tasks, projects and habits, and delete goals. When planning it favours work that moves a goal with a near date                                      |
@@ -471,4 +481,4 @@ docs/
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 | [0012](docs/decisions/0012-midnight-dark-palette.md)                                  | The dark theme's own palette, Midnight                                       |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: looking back (a weekly review and time spent per project or subject).
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Every step of the roadmap is built; what remains is listed there (sync and mobile, voice, menu-bar mode).

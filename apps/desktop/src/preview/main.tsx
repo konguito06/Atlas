@@ -58,6 +58,19 @@ const data = createFakeData({
   events: [
     eventNamed("Table tennis — training", today, 1230, 1320),
     eventNamed("Study group", day(1), 960, 1080),
+    // Time blocks this week and last, for Review.
+    ...[-1, -3, -8, -9].map((offset) =>
+      eventNamed("LBAW — Entrega P1", day(offset), 600, 720, {
+        id: `block-lbaw-${offset}`,
+        taskId: "LBAW — Entrega P1",
+      }),
+    ),
+    ...[-2, -6].map((offset) =>
+      eventNamed("Study: Análise", day(offset), 840, 945, {
+        id: `block-am-${offset}`,
+        examId: "Análise Matemática 2 — Teste 2",
+      }),
+    ),
     eventNamed("TTC Altena — match", day(5)),
   ],
   timetables: [
