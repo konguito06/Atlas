@@ -64,13 +64,12 @@ Links throughout the app (from Home, search, a document's links, a dialog) take 
 
 Home says what is happening, and every part of it leads to its section.
 
-- **Header:** the greeting, the date and a clock in serif, the briefing button, **New task** (jumps to the quick-add field) and **New document**, and the assistant's sphere, which opens Atlas.
+- **Header:** the greeting, the date and a clock in serif, with the briefing button, **New task** (jumps to the quick-add field) and **New document** beneath; on the right, the assistant's sphere, with **Ask Atlas ⌘J** under it, which opens Atlas.
 - **Briefings** (with the assistant connected): until 15:00 the button is **Today's briefing**. Atlas sums up the day: classes, events and blocks with their times, what is due or overdue, exams in the coming week, today's habits, and one suggestion. From 15:00 it is **Evening review**: what got done and which habits were kept, what was left, and tomorrow's schedule, with an offer to move what was left to another day, all at once, which you allow or refuse as one change. Both are written fresh each time from what ATLAS holds, and change nothing unless you allow it.
-- **Left, what to do:** **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done), **Habits** (today's habits to tick, with their streaks), **Upcoming** (what else is due this week, on small calendar tiles), **Documents** (the most recently edited).
-- **Centre, how the week is going:** **This week** (seven days with scheduled time and what is due; today in red), **At a glance** (a ring of this week's tasks done, with tasks done, overdue, class time and events this week), **Projects** (how far along each one's tasks are).
-- **Right, what is coming:** **Exams** (with a countdown, red within three days), **Schedule** (today's classes and events in one line of time, with what is on now and what is next), **Events** (the next ones; a repeating event appears once, at its next date).
+- **The day**, one surface and Home's focal point: **Schedule** (today's classes, events and blocks in one line of time, with what is on now, what is next, and a red now line between what is past and what is to come) beside **Today** (add a task by typing its title, and tick off what is overdue or due today, with a count of today's done) and **Habits** (today's habits to tick, with their streaks).
+- **Below, quieter, in three columns:** **This week** (seven days with scheduled time and what is due; today in red) and **At a glance** (a ring of this week's tasks done, with tasks done, overdue, class time and events); **Exams** (with a countdown, red within three days), **Upcoming** (what else is due this week) and **Events** (the next ones; a repeating event appears once, at its next date); **Projects** (how far along each one's tasks are) and **Documents** (the most recently edited).
 
-Each part is a card with an icon, a title and an **All →** link to its section.
+Below the day's surface the parts are not boxed: each has a small heading with a hairline and an **All →** link to its section. They arrive one after another when Home opens.
 
 ### Documents
 
