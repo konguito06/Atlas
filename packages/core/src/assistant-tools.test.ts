@@ -605,6 +605,7 @@ describe("undo", () => {
           entry: await data.getJournalEntry(workspaceId, entry.date),
         })),
       ),
+      goals: byId(await data.listGoals(workspaceId)),
       habits: byId(await data.listHabits(workspaceId)),
       habitChecks: await data.listHabitChecks(
         workspaceId,
@@ -713,6 +714,16 @@ describe("undo", () => {
       content: markdownToDocument("Quiet day."),
       mood: 3,
     });
+    await data.createGoal({
+      id: "g1",
+      workspaceId,
+      title: "Pass Statistics",
+      notes: "Need it for next year",
+      targetDate: "2026-12-01",
+      measure: null,
+    });
+    await data.linkGoal("g1", { kind: "task", targetId: "t1" });
+    await data.linkGoal("g1", { kind: "habit", targetId: "h1" });
     await data.setHabitCheck("h1", "2026-11-13", true);
     await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
     await data.createFolder({ id: "f2", workspaceId, name: "Work" });
@@ -759,6 +770,30 @@ describe("undo", () => {
     ["update_task", { id: "t1", reminder: 60 }],
     ["update_event", { id: "e1", reminder: null }],
     ["update_event", { id: "e1", taskId: "t1" }],
+    [
+      "create_goal",
+      {
+        title: "Run 10 km",
+        targetDate: "2027-03-01",
+        measure: { current: 3, target: 10, unit: "km" },
+      },
+    ],
+    [
+      "update_goal",
+      {
+        id: "g1",
+        title: "Pass Stats",
+        targetDate: null,
+        measure: { current: 2, target: 6, unit: "chapters" },
+        achieved: true,
+      },
+    ],
+    ["link_goal", { goalId: "g1", link: { kind: "project", targetId: "p1" } }],
+    [
+      "link_goal",
+      { goalId: "g1", link: { kind: "task", targetId: "t1" }, linked: false },
+    ],
+    ["delete_goal", { id: "g1" }],
     ["write_journal", { content: "Gym, then *the essay*.", mood: 4 }],
     ["write_journal", { date: "2026-11-12", content: "Then a walk." }],
     [
@@ -1532,5 +1567,74 @@ describe("journal", () => {
     await expect(
       run("write_journal", { date: "2026-11-14", content: "Later" }),
     ).rejects.toThrow("today and the days before");
+  });
+});
+
+describe("goals", () => {
+  beforeEach(async () => {
+    await data.createProject({
+      id: "p",
+      workspaceId,
+      name: "Stats",
+      color: "green",
+    });
+    await addTask("mock", "Mock exam", { projectId: "p" });
+    await addTask("notes", "Read notes", { projectId: "p" });
+    await data.updateTask("notes", { status: "done" });
+    await data.createGoal({
+      id: "pass",
+      workspaceId,
+      title: "Pass Statistics",
+      notes: "",
+      targetDate: "2026-12-01",
+      measure: null,
+    });
+    await data.linkGoal("pass", { kind: "project", targetId: "p" });
+  });
+
+  test("are listed with what leads to them and the progress made", async () => {
+    expect(await run("list_goals", {})).toEqual([
+      expect.objectContaining({
+        id: "pass",
+        title: "Pass Statistics",
+        daysLeft: 18,
+        progress: 50,
+        tasks: "1 of 2 done",
+        links: [{ kind: "project", targetId: "p", name: "Stats" }],
+      }),
+    ]);
+  });
+
+  test("are added, measured and linked as said first", async () => {
+    expect(
+      await summary("create_goal", {
+        title: "Run 10 km",
+        targetDate: "2027-03-01",
+        measure: { current: 3, target: 10, unit: "km" },
+      }),
+    ).toBe(
+      `Add the goal “Run 10 km”, by ${day("2027-03-01")}, measured as 3 of 10 km`,
+    );
+    expect(
+      await summary("update_goal", {
+        id: "pass",
+        measure: { current: 2, target: 6, unit: "chapters" },
+        achieved: true,
+      }),
+    ).toBe(
+      "Change the goal “Pass Statistics”: set it to 2 of 6 chapters, mark it achieved",
+    );
+    expect(
+      await summary("link_goal", {
+        goalId: "pass",
+        link: { kind: "task", targetId: "mock" },
+      }),
+    ).toBe("Link the task “Mock exam” to the goal “Pass Statistics”");
+    await expect(
+      summary("link_goal", {
+        goalId: "pass",
+        link: { kind: "habit", targetId: "nope" },
+      }),
+    ).rejects.toThrow("no habit");
   });
 });

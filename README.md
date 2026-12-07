@@ -140,7 +140,7 @@ Deleting a document moves it to the trash; nothing is deleted at once.
 
 ### Tasks & Exams
 
-Four areas, chosen at the top.
+Five areas, chosen at the top.
 
 #### Tasks
 
@@ -171,6 +171,14 @@ Not a separate kind of item: a single line of time made from open tasks with a d
 - Beside its days: its **streak** (its days in a row, up to today; today not done yet does not break it, and the days it is not for are skipped) and how often it was kept in the **last 30 days** ("10 of 12"), counted from the day it was added.
 - Opening a habit changes its name, days or colour, or deletes it with its record.
 - Home's **Habits** card lists today's habits with a box to tick and each one's streak.
+
+#### Goals
+
+- A **goal** has a title, optionally why it matters, a date to reach it **by**, and a **measure**: a number to reach, with a unit ("3 of 10 km", "250 of 1000 €").
+- **What leads to it:** link tasks, projects (all their tasks count) and habits.
+- **Progress** comes from the measure when there is one, otherwise from the linked tasks done, otherwise from how often the linked habits were kept in the last 30 days. Each goal shows a bar with the percentage, the measure, the tasks done ("3 of 5 tasks") and each habit ("Gym: 10 of 12 days"), and its date with the time left, in red once it has passed.
+- Open goals are listed by date, undated ones last; **Mark achieved** moves one to **Achieved** (at 100%), and **Reopen** brings it back.
+- Deleting a goal keeps its tasks, projects and habits; deleting one of those simply drops it from the goal.
 
 ### Schedule
 
@@ -256,6 +264,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 | Look up            | `get_schedule` (up to 14 days), `find_free_time`, `review_day`, `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                                                                  |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects; move several tasks to another day at once (`move_tasks`)          |
 | Journal            | Read the journal over up to 31 days (`read_journal`), only when a question needs it; add to or rewrite a day's entry and set its mood (`write_journal`), today or earlier                                                                                                                                              |
+| Goals              | See each goal's date, measure, links and progress (`list_goals`); add, change (including recording progress on the measure, and marking achieved), link and unlink tasks, projects and habits, and delete goals. When planning it favours work that moves a goal with a near date                                      |
 | Habits             | See each habit's days, today, streak and last 30 days (`list_habits`); add, change and delete habits; tick a habit off for today or an earlier day (`check_habit`)                                                                                                                                                     |
 | Exams              | Add, change and delete exams                                                                                                                                                                                                                                                                                           |
 | Calendar           | Add, change (including making it all day, or how it repeats), with reminders, time blocks for a task or exam, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes; plan whole sets of time blocks at once (`plan_time_blocks`), approved and undone as one |
@@ -305,18 +314,19 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 ### Limits
 
-| What                                | Limit              |
-| ----------------------------------- | ------------------ |
-| Document title                      | 300 characters     |
-| Task title                          | 200 characters     |
-| Habit name                          | 100 characters     |
-| Task, event and exam notes          | 5,000 characters   |
-| Exam subject, event title, places   | 100 characters     |
-| Project, folder and timetable names | 100 characters     |
-| Timetable class title and place     | 100 characters     |
-| A message to the assistant          | 4,000 characters   |
-| Text kept from one PDF              | 200,000 characters |
-| Trash                               | 30 days            |
+| What                                | Limit                        |
+| ----------------------------------- | ---------------------------- |
+| Document title                      | 300 characters               |
+| Task title                          | 200 characters               |
+| Habit name                          | 100 characters               |
+| Goal title, goal notes, unit        | 200, 5,000 and 20 characters |
+| Task, event and exam notes          | 5,000 characters             |
+| Exam subject, event title, places   | 100 characters               |
+| Project, folder and timetable names | 100 characters               |
+| Timetable class title and place     | 100 characters               |
+| A message to the assistant          | 4,000 characters             |
+| Text kept from one PDF              | 200,000 characters           |
+| Trash                               | 30 days                      |
 
 ---
 
@@ -324,7 +334,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
 
-- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, habits and the days they were done, your journal, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, habits and the days they were done, goals and their links, your journal, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
 - `files/`: the copies of imported files, under names ATLAS chooses.
 
 There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
@@ -460,4 +470,4 @@ docs/
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: goals, then looking back.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: looking back (a weekly review and time spent per project or subject).

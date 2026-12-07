@@ -8,6 +8,7 @@ import {
 } from "../document";
 import type { CalendarEvent, EventRepeat } from "../events";
 import type { Exam } from "../exams";
+import type { Goal, GoalLinkKind } from "../goals";
 import type { Habit } from "../habits";
 import type { JournalMood, JournalSummary } from "../journal";
 import type { DocumentType, FileKind, Folder } from "../library";
@@ -132,6 +133,8 @@ const EXAM_COLUMNS =
   "id, subject, date, time, location, notes, reminder, created_at";
 const PROJECT_COLUMNS = "id, name, color";
 const TIMETABLE_COLUMNS = "id, name, days, start_hour, end_hour";
+const GOAL_COLUMNS =
+  "id, title, notes, target_date, measure_current, measure_target, measure_unit, achieved_at, created_at";
 const HABIT_COLUMNS = "id, name, days, color, created_at";
 const FEED_COLUMNS =
   "id, name, url, color, events, synced_at, error, created_at";
@@ -200,6 +203,46 @@ function toEvent(row: EventRow): CalendarEvent {
     ...(row.reminder !== null ? { reminder: row.reminder } : {}),
     ...(row.task_id ? { taskId: row.task_id } : {}),
     ...(row.exam_id ? { examId: row.exam_id } : {}),
+    createdAt: row.created_at,
+  };
+}
+
+interface GoalRow {
+  id: string;
+  title: string;
+  notes: string;
+  target_date: string | null;
+  measure_current: number | null;
+  measure_target: number | null;
+  measure_unit: string | null;
+  achieved_at: string | null;
+  created_at: string;
+}
+
+function toGoal(
+  row: GoalRow,
+  links: Array<{ goal_id: string; kind: string; target_id: string }>,
+): Goal {
+  return {
+    id: row.id,
+    title: row.title,
+    notes: row.notes,
+    targetDate: row.target_date,
+    measure:
+      row.measure_target === null || row.measure_current === null
+        ? null
+        : {
+            current: row.measure_current,
+            target: row.measure_target,
+            unit: row.measure_unit ?? "",
+          },
+    links: links
+      .filter((link) => link.goal_id === row.id)
+      .map((link) => ({
+        kind: link.kind as GoalLinkKind,
+        targetId: link.target_id,
+      })),
+    achievedAt: row.achieved_at,
     createdAt: row.created_at,
   };
 }
@@ -303,6 +346,19 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
   }
 
   // Reads back the row a write touched; a missing row means the write failed.
+  async function loadGoal(message: string, id: string): Promise<Goal> {
+    const row = await one<GoalRow>(message, "goals", GOAL_COLUMNS, id);
+    const links = await db.select<{
+      goal_id: string;
+      kind: string;
+      target_id: string;
+    }>(
+      "SELECT goal_id, kind, target_id FROM goal_links WHERE goal_id = ? ORDER BY kind, target_id",
+      [id],
+    );
+    return toGoal(row, links);
+  }
+
   async function one<Row>(
     message: string,
     table: string,
@@ -483,6 +539,92 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       return toDocument(
         await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async listGoals() {
+      const [rows, links] = await Promise.all([
+        db.select<GoalRow>(
+          `SELECT ${GOAL_COLUMNS} FROM goals ORDER BY created_at, rowid`,
+        ),
+        db.select<{ goal_id: string; kind: string; target_id: string }>(
+          "SELECT goal_id, kind, target_id FROM goal_links ORDER BY kind, target_id",
+        ),
+      ]);
+      return rows.map((row) => toGoal(row, links));
+    },
+
+    async createGoal(input) {
+      const message = "Could not add the goal.";
+      await write(
+        message,
+        `INSERT INTO goals (${GOAL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          input.id,
+          input.title,
+          input.notes,
+          input.targetDate,
+          input.measure?.current ?? null,
+          input.measure?.target ?? null,
+          input.measure?.unit ?? null,
+          input.achievedAt ?? null,
+          input.createdAt ?? now(),
+        ],
+      );
+      return loadGoal(message, input.id);
+    },
+
+    async updateGoal(id, change) {
+      const message = "Could not save the goal.";
+      await one(message, "goals", "id", id);
+      const assignments: string[] = [];
+      const params: SqlValue[] = [];
+      const set = (column: string, value: SqlValue) => {
+        assignments.push(`${column} = ?`);
+        params.push(value);
+      };
+      if (change.title !== undefined) set("title", change.title);
+      if (change.notes !== undefined) set("notes", change.notes);
+      if (change.targetDate !== undefined)
+        set("target_date", change.targetDate);
+      if (change.measure !== undefined) {
+        set("measure_current", change.measure?.current ?? null);
+        set("measure_target", change.measure?.target ?? null);
+        set("measure_unit", change.measure?.unit ?? null);
+      }
+      if (change.achievedAt !== undefined)
+        set("achieved_at", change.achievedAt);
+      if (assignments.length > 0) {
+        await write(
+          message,
+          `UPDATE goals SET ${assignments.join(", ")} WHERE id = ?`,
+          [...params, id],
+        );
+      }
+      return loadGoal(message, id);
+    },
+
+    async deleteGoal(id) {
+      const message = "Could not delete the goal.";
+      await write(message, "DELETE FROM goal_links WHERE goal_id = ?", [id]);
+      await write(message, "DELETE FROM goals WHERE id = ?", [id]);
+    },
+
+    async linkGoal(goalId, { kind, targetId }) {
+      const message = "Could not link the goal.";
+      await one(message, "goals", "id", goalId);
+      await write(
+        message,
+        "INSERT OR IGNORE INTO goal_links (goal_id, kind, target_id) VALUES (?, ?, ?)",
+        [goalId, kind, targetId],
+      );
+    },
+
+    async unlinkGoal(goalId, { kind, targetId }) {
+      await write(
+        "Could not unlink the goal.",
+        "DELETE FROM goal_links WHERE goal_id = ? AND kind = ? AND target_id = ?",
+        [goalId, kind, targetId],
       );
     },
 

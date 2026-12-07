@@ -570,6 +570,61 @@ export function describeAtlasData(
       });
     });
 
+    describe("goals", () => {
+      test("are added with a measure, changed, linked and deleted with their links", async () => {
+        const id = randomUUID();
+        const added = await data.createGoal({
+          id,
+          workspaceId,
+          title: "Run 10 km",
+          notes: "",
+          targetDate: "2031-06-01",
+          measure: { current: 3, target: 10, unit: "km" },
+        });
+        expect(added).toMatchObject({
+          id,
+          title: "Run 10 km",
+          targetDate: "2031-06-01",
+          measure: { current: 3, target: 10, unit: "km" },
+          links: [],
+          achievedAt: null,
+        });
+
+        expect(
+          await data.updateGoal(id, {
+            measure: { current: 4.5, target: 10, unit: "km" },
+          }),
+        ).toMatchObject({ title: "Run 10 km", measure: { current: 4.5 } });
+        expect(
+          await data.updateGoal(id, { measure: null, targetDate: null }),
+        ).toMatchObject({ measure: null, targetDate: null });
+
+        await data.linkGoal(id, { kind: "task", targetId: "t" });
+        await data.linkGoal(id, { kind: "task", targetId: "t" });
+        await data.linkGoal(id, { kind: "habit", targetId: "h" });
+        await data.unlinkGoal(id, { kind: "habit", targetId: "h" });
+        expect(
+          (
+            await data.updateGoal(id, {
+              achievedAt: "2031-05-30T10:00:00.000Z",
+            })
+          ).links,
+        ).toEqual([{ kind: "task", targetId: "t" }]);
+        expect(
+          (await data.listGoals(workspaceId)).find((goal) => goal.id === id)
+            ?.achievedAt,
+        ).toBe("2031-05-30T10:00:00.000Z");
+
+        await data.deleteGoal(id);
+        expect(
+          (await data.listGoals(workspaceId)).map((goal) => goal.id),
+        ).not.toContain(id);
+        await expect(
+          data.linkGoal(id, { kind: "task", targetId: "t" }),
+        ).rejects.toThrow();
+      });
+    });
+
     describe("journal", () => {
       test("keeps one entry a day, its words and mood changed apart", async () => {
         const date = "2031-05-04";

@@ -150,6 +150,38 @@ const data = createFakeData({
       content: markdownToDocument("Table tennis win, dinner with Ana."),
     },
   ],
+  goals: [
+    {
+      id: "stats",
+      title: "Pass Análise Matemática 2",
+      notes: "",
+      targetDate: day(2),
+      measure: null,
+      links: [{ kind: "habit", targetId: "read" }],
+      achievedAt: null,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "run",
+      title: "Run 10 km",
+      notes: "",
+      targetDate: day(60),
+      measure: { current: 6.5, target: 10, unit: "km" },
+      links: [{ kind: "habit", targetId: "gym" }],
+      achievedAt: null,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "read-books",
+      title: "Read 12 books this year",
+      notes: "",
+      targetDate: null,
+      measure: { current: 12, target: 12, unit: "books" },
+      links: [],
+      achievedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      createdAt: new Date().toISOString(),
+    },
+  ],
   // An outside calendar, as if downloaded a few minutes ago.
   calendars: [
     {

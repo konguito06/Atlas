@@ -13,6 +13,7 @@ import {
   type Exam,
   type FileAccess,
   type Folder,
+  type Goal,
   type Habit,
   type HabitCheck,
   type ImportedFile,
@@ -67,6 +68,7 @@ interface FakeSeed {
   calendars?: CalendarFeed[];
   habits?: Habit[];
   habitChecks?: HabitCheck[];
+  goals?: Goal[];
   journal?: Array<{
     date: string;
     mood: JournalMood | null;
@@ -164,6 +166,25 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let entries = [...(seed.entries ?? [])];
   let calendars = [...(seed.calendars ?? [])];
   let habits = [...(seed.habits ?? [])];
+  let goals = [...(seed.goals ?? [])];
+  const sortLinks = (goal: Goal): Goal => ({
+    ...goal,
+    links: [...goal.links].sort(
+      (a, b) =>
+        a.kind.localeCompare(b.kind) || a.targetId.localeCompare(b.targetId),
+    ),
+  });
+  const findGoal = (id: string) => {
+    const goal = goals.find((each) => each.id === id);
+    if (!goal) throw new Error("Could not save the goal.");
+    return goal;
+  };
+  const replaceGoal = (saved: Goal) => {
+    goals = goals.map((each) =>
+      each.id === saved.id ? sortLinks(saved) : each,
+    );
+    return findGoal(saved.id);
+  };
   let habitChecks = [...(seed.habitChecks ?? [])];
   let journal = (seed.journal ?? []).map((entry) => ({
     ...entry,
@@ -261,6 +282,47 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
     },
     deleteJournalEntry: async (_workspace, date) => {
       journal = journal.filter((each) => each.date !== date);
+    },
+    listGoals: async () => goals,
+    createGoal: async ({
+      workspaceId: _workspace,
+      createdAt,
+      achievedAt,
+      ...draft
+    }) => {
+      const goal: Goal = {
+        ...draft,
+        links: [],
+        achievedAt: achievedAt ?? null,
+        createdAt: createdAt ?? new Date().toISOString(),
+      };
+      goals = [...goals, goal];
+      return goal;
+    },
+    updateGoal: async (id, change) =>
+      replaceGoal({ ...findGoal(id), ...change }),
+    deleteGoal: async (id) => {
+      goals = goals.filter((goal) => goal.id !== id);
+    },
+    linkGoal: async (goalId, link) => {
+      const goal = findGoal(goalId);
+      if (
+        !goal.links.some(
+          (each) => each.kind === link.kind && each.targetId === link.targetId,
+        )
+      ) {
+        replaceGoal({ ...goal, links: [...goal.links, link] });
+      }
+    },
+    unlinkGoal: async (goalId, link) => {
+      const goal = findGoal(goalId);
+      replaceGoal({
+        ...goal,
+        links: goal.links.filter(
+          (each) =>
+            !(each.kind === link.kind && each.targetId === link.targetId),
+        ),
+      });
     },
     listHabits: async () => habits,
     createHabit: async ({ workspaceId: _workspace, createdAt, ...input }) => {

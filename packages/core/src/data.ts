@@ -2,6 +2,7 @@ import type { CalendarFeedsData } from "./calendars";
 import type { AtlasDocument } from "./document";
 import type { EventsData } from "./events";
 import type { ExamsData } from "./exams";
+import type { GoalsData } from "./goals";
 import type { HabitsData } from "./habits";
 import type { JournalData } from "./journal";
 import type { DocumentType, FoldersData, StoredFile } from "./library";
@@ -57,6 +58,7 @@ export interface DocumentText {
 export interface AtlasData
   extends TasksData,
     CalendarFeedsData,
+    GoalsData,
     HabitsData,
     JournalData,
     ExamsData,

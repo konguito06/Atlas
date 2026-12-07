@@ -267,6 +267,28 @@ const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  // Goals, and what leads to each: tasks, projects and habits.
+  `
+  CREATE TABLE goals (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    notes TEXT NOT NULL DEFAULT '',
+    target_date TEXT,
+    measure_current REAL,
+    measure_target REAL,
+    measure_unit TEXT,
+    achieved_at TEXT,
+    created_at TEXT NOT NULL,
+    CHECK ((measure_target IS NULL) = (measure_current IS NULL)),
+    CHECK (measure_target IS NULL OR measure_target > 0)
+  );
+  CREATE TABLE goal_links (
+    goal_id TEXT NOT NULL REFERENCES goals (id),
+    kind TEXT NOT NULL CHECK (kind IN ('task', 'project', 'habit')),
+    target_id TEXT NOT NULL,
+    PRIMARY KEY (goal_id, kind, target_id)
+  );
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */
