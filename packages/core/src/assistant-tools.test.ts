@@ -598,6 +598,13 @@ describe("undo", () => {
       trash: byId(await data.listTrash(workspaceId)).map((document) =>
         strip(document, "updatedAt", "createdAt", "deletedAt"),
       ),
+      journal: await Promise.all(
+        (await data.listJournal(workspaceId)).map(async (entry) => ({
+          ...entry,
+          updatedAt: undefined,
+          entry: await data.getJournalEntry(workspaceId, entry.date),
+        })),
+      ),
       habits: byId(await data.listHabits(workspaceId)),
       habitChecks: await data.listHabitChecks(
         workspaceId,
@@ -700,6 +707,12 @@ describe("undo", () => {
       color: "green",
     });
     await data.setHabitCheck("h1", "2026-11-11", true);
+    await data.saveJournalEntry({
+      workspaceId,
+      date: "2026-11-12",
+      content: markdownToDocument("Quiet day."),
+      mood: 3,
+    });
     await data.setHabitCheck("h1", "2026-11-13", true);
     await data.createFolder({ id: "f1", workspaceId, name: "Trips" });
     await data.createFolder({ id: "f2", workspaceId, name: "Work" });
@@ -746,6 +759,13 @@ describe("undo", () => {
     ["update_task", { id: "t1", reminder: 60 }],
     ["update_event", { id: "e1", reminder: null }],
     ["update_event", { id: "e1", taskId: "t1" }],
+    ["write_journal", { content: "Gym, then *the essay*.", mood: 4 }],
+    ["write_journal", { date: "2026-11-12", content: "Then a walk." }],
+    [
+      "write_journal",
+      { date: "2026-11-12", mode: "replace", content: "Busy." },
+    ],
+    ["write_journal", { date: "2026-11-12", mood: null }],
     ["create_habit", { name: "Stretch", days: [6, 7] }],
     ["update_habit", { id: "h1", name: "Read more", days: [1, 2, 3, 4, 5] }],
     ["delete_habit", { id: "h1" }],
@@ -1449,5 +1469,68 @@ describe("habits", () => {
     await expect(
       run("check_habit", { id: "read", date: "2026-11-14" }),
     ).rejects.toThrow("today or earlier");
+  });
+});
+
+describe("journal", () => {
+  beforeEach(async () => {
+    await data.saveJournalEntry({
+      workspaceId,
+      date: "2026-11-11",
+      content: markdownToDocument("Exam went **well**."),
+      mood: 5,
+    });
+    await data.saveJournalEntry({
+      workspaceId,
+      date: "2026-11-12",
+      content: markdownToDocument("Tired."),
+    });
+  });
+
+  test("is read day by day, oldest first, with the mood", async () => {
+    expect(
+      await run("read_journal", { from: "2026-11-01", to: "2026-11-13" }),
+    ).toEqual([
+      expect.objectContaining({
+        date: "2026-11-11",
+        mood: "Great",
+        text: "Exam went **well**.",
+      }),
+      expect.objectContaining({
+        date: "2026-11-12",
+        mood: undefined,
+        text: "Tired.",
+      }),
+    ]);
+    expect(
+      await run("read_journal", { from: "2026-10-01", to: "2026-10-05" }),
+    ).toBe("Nothing was written on those days.");
+    await expect(
+      run("read_journal", { from: "2026-09-01", to: "2026-11-13" }),
+    ).rejects.toThrow("at most 31 days");
+  });
+
+  test("is written only as said first, and never for a day to come", async () => {
+    expect(
+      await summary("write_journal", { content: "A good run.", mood: 4 }),
+    ).toBe("In the journal for today: add 3 words and set the mood to good");
+    expect(
+      await summary("write_journal", {
+        date: "2026-11-12",
+        mode: "replace",
+        content: "Fine.",
+      }),
+    ).toBe(`In the journal for ${day("2026-11-12")}: rewrite it with 1 word`);
+
+    await run("write_journal", { date: "2026-11-12", content: "Slept early." });
+    expect(
+      documentToPlainText(
+        (await data.getJournalEntry(workspaceId, "2026-11-12"))?.content ??
+          markdownToDocument(""),
+      ),
+    ).toBe("Tired.\nSlept early.");
+    await expect(
+      run("write_journal", { date: "2026-11-14", content: "Later" }),
+    ).rejects.toThrow("today and the days before");
   });
 });

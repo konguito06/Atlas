@@ -3,6 +3,7 @@ import type { AtlasDocument } from "./document";
 import type { EventsData } from "./events";
 import type { ExamsData } from "./exams";
 import type { HabitsData } from "./habits";
+import type { JournalData } from "./journal";
 import type { DocumentType, FoldersData, StoredFile } from "./library";
 import type { LinksData } from "./links";
 import type { RemindersData } from "./reminders";
@@ -57,6 +58,7 @@ export interface AtlasData
   extends TasksData,
     CalendarFeedsData,
     HabitsData,
+    JournalData,
     ExamsData,
     EventsData,
     FoldersData,

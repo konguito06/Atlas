@@ -186,3 +186,35 @@ test("matchesWords filters a label by every typed word", () => {
   expect(matchesWords("Go to Schedule", searchWords("tasks"))).toBe(false);
   expect(matchesWords("Anything", searchWords(""))).toBe(true);
 });
+
+test("journal entries are found by their words, with their date and mood", () => {
+  const entries = buildSearchEntries(
+    {
+      documents: [],
+      texts: [],
+      folders: [],
+      tasks: [],
+      projects: [],
+      exams: [],
+      events: [],
+      journal: [
+        {
+          date: "2026-11-11",
+          mood: 5,
+          text: "The statistics exam went well, then dinner with Ana.",
+          updatedAt: "2026-11-11T22:00:00.000Z",
+        },
+      ],
+    },
+    "2026-11-13",
+  );
+  expect(searchEntries(entries, "dinner ana")).toEqual([
+    expect.objectContaining({
+      kind: "journal",
+      id: "2026-11-11",
+      title: "Journal, Wed 11 Nov",
+      detail: "Great",
+      date: "2026-11-11",
+    }),
+  ]);
+});

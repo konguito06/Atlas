@@ -122,6 +122,7 @@ test("every tool that can change something asks the person first", () => {
     "find_free_time",
     "review_day",
     "list_habits",
+    "read_journal",
   ]);
   expect(new Set(ASSISTANT_TOOLS.map((tool) => tool.name)).size).toBe(
     ASSISTANT_TOOLS.length,

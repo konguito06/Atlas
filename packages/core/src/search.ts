@@ -2,6 +2,7 @@ import type { DocumentSummary } from "./data";
 import { describeDueDate, formatLocalDate } from "./dates";
 import type { CalendarEvent } from "./events";
 import type { Exam } from "./exams";
+import { type JournalSummary, MOOD_LABELS } from "./journal";
 import type { Folder } from "./library";
 import type { Project, Task } from "./tasks";
 import { minutesToTime } from "./timetables";
@@ -9,7 +10,13 @@ import { minutesToTime } from "./timetables";
 // Search across the workspace. The same entries are what the assistant will
 // later be given to find things in, so nothing here is tied to a screen.
 
-export const SEARCH_KINDS = ["document", "task", "exam", "event"] as const;
+export const SEARCH_KINDS = [
+  "document",
+  "task",
+  "exam",
+  "event",
+  "journal",
+] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 /** One thing that can be found. */
@@ -21,7 +28,7 @@ export interface SearchEntry {
   detail: string;
   /** Everything else that is searched: content, notes, a location. */
   body: string;
-  /** For an event: the date to show it on. */
+  /** For an event or a journal entry: its date. */
   date?: string;
 }
 
@@ -39,11 +46,22 @@ export interface SearchSources {
   projects: Project[];
   exams: Exam[];
   events: CalendarEvent[];
+  /** Journal entries, with their words; may be left out. */
+  journal?: JournalSummary[];
 }
 
 /** Everything in the workspace that can be searched. */
 export function buildSearchEntries(
-  { documents, texts, folders, tasks, projects, exams, events }: SearchSources,
+  {
+    documents,
+    texts,
+    folders,
+    tasks,
+    projects,
+    exams,
+    events,
+    journal = [],
+  }: SearchSources,
   today: string,
 ): SearchEntry[] {
   const textOf = new Map(texts.map((item) => [item.id, item.text]));
@@ -99,6 +117,16 @@ export function buildSearchEntries(
             : ` at ${minutesToTime(event.startMinute)}`),
         body: [event.location, event.notes].filter(Boolean).join("\n"),
         date: event.date,
+      }),
+    ),
+    ...journal.map(
+      (entry): SearchEntry => ({
+        kind: "journal",
+        id: entry.date,
+        title: `Journal, ${formatLocalDate(entry.date, today)}`,
+        detail: entry.mood ? MOOD_LABELS[entry.mood] : "",
+        body: entry.text,
+        date: entry.date,
       }),
     ),
   ];

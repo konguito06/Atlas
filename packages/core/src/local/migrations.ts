@@ -255,6 +255,18 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (habit_id, date)
   );
   `,
+  // The daily journal: one entry a day, its words kept as plain text too
+  // for search and lists.
+  `
+  CREATE TABLE journal_entries (
+    date TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    mood INTEGER CHECK (mood IS NULL OR mood BETWEEN 1 AND 5),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];
 
 /** Brings the on-device database up to the current schema. Safe to rerun. */

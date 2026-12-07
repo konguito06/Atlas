@@ -3,6 +3,7 @@ import { type AssistantTool, date, loadSchedule, tool } from "./assistant-tool";
 import { BRIEFING_TOOLS } from "./assistant-tools-briefing";
 import { DOCUMENT_TOOLS } from "./assistant-tools-documents";
 import { HABIT_TOOLS } from "./assistant-tools-habits";
+import { JOURNAL_TOOLS } from "./assistant-tools-journal";
 import { PLANNING_TOOLS } from "./assistant-tools-planning";
 import { SCHEDULE_TOOLS } from "./assistant-tools-schedule";
 import { TASK_TOOLS } from "./assistant-tools-tasks";
@@ -256,4 +257,5 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
   ...PLANNING_TOOLS,
   ...BRIEFING_TOOLS,
   ...HABIT_TOOLS,
+  ...JOURNAL_TOOLS,
 ];

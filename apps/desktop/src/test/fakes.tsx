@@ -2,6 +2,7 @@ import {
   type AssistantAccess,
   type AssistantEngine,
   type AtlasData,
+  type AtlasDocument,
   type CalendarAccess,
   type CalendarEvent,
   type CalendarFeed,
@@ -15,6 +16,7 @@ import {
   type Habit,
   type HabitCheck,
   type ImportedFile,
+  type JournalMood,
   type NotificationAccess,
   nextDueDate,
   type Project,
@@ -65,6 +67,11 @@ interface FakeSeed {
   calendars?: CalendarFeed[];
   habits?: Habit[];
   habitChecks?: HabitCheck[];
+  journal?: Array<{
+    date: string;
+    mood: JournalMood | null;
+    content: AtlasDocument;
+  }>;
   /** Operations that should reject, to exercise error states. */
   failing?: Array<
     | "list"
@@ -158,6 +165,10 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
   let calendars = [...(seed.calendars ?? [])];
   let habits = [...(seed.habits ?? [])];
   let habitChecks = [...(seed.habitChecks ?? [])];
+  let journal = (seed.journal ?? []).map((entry) => ({
+    ...entry,
+    updatedAt: new Date().toISOString(),
+  }));
   const failing = seed.failing ?? [];
 
   return {
@@ -210,6 +221,46 @@ export function createFakeData(seed: FakeSeed = {}): AtlasData {
         document.id === id ? saved : document,
       );
       return saved;
+    },
+    listJournal: async () =>
+      journal
+        .map((entry) => ({
+          date: entry.date,
+          mood: entry.mood,
+          text: documentToPlainText(entry.content),
+          updatedAt: entry.updatedAt,
+        }))
+        .filter((entry) => entry.text !== "" || entry.mood !== null)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    getJournalEntry: async (_workspace, date) => {
+      const entry = journal.find((each) => each.date === date);
+      return entry
+        ? { date: entry.date, mood: entry.mood, content: entry.content }
+        : null;
+    },
+    saveJournalEntry: async ({ date, content, mood }) => {
+      const current = journal.find((each) => each.date === date) ?? {
+        date,
+        mood: null,
+        content: createEmptyDocument(),
+        updatedAt: "",
+      };
+      const saved = {
+        ...current,
+        ...(content ? { content } : {}),
+        ...(mood !== undefined ? { mood } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      journal = [...journal.filter((each) => each.date !== date), saved];
+      return {
+        date,
+        mood: saved.mood,
+        text: documentToPlainText(saved.content),
+        updatedAt: saved.updatedAt,
+      };
+    },
+    deleteJournalEntry: async (_workspace, date) => {
+      journal = journal.filter((each) => each.date !== date);
     },
     listHabits: async () => habits,
     createHabit: async ({ workspaceId: _workspace, createdAt, ...input }) => {

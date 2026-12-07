@@ -14,6 +14,7 @@ export function DocumentsView({
   data,
   workspaceId,
   initialDocumentId,
+  initialJournalDate,
   files,
   onGo,
 }: {
@@ -21,6 +22,8 @@ export function DocumentsView({
   workspaceId: string;
   /** The document to show first, when arriving from a link to it. */
   initialDocumentId?: string;
+  /** The journal day to show first, when arriving from a link to it. */
+  initialJournalDate?: string;
   /** Imported files. Without it nothing can be imported or shown. */
   files?: FileAccess;
   /** Goes to a task, event or exam a document is linked to. */
@@ -52,6 +55,7 @@ export function DocumentsView({
       workspaceId={workspaceId}
       files={files}
       onOpen={setOpenId}
+      initialJournalDate={initialJournalDate}
     />
   );
 }

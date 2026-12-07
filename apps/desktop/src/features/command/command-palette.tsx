@@ -15,11 +15,13 @@ import {
   useEvents,
   useExams,
   useFolders,
+  useJournal,
   useProjects,
   useTasks,
   validateTask,
 } from "@atlas/core";
 import {
+  BookOpen,
   CalendarDays,
   CornerDownLeft,
   FilePlus,
@@ -48,6 +50,7 @@ const KINDS: Record<SearchKind, { label: string; icon: LucideIcon }> = {
   task: { label: "Task", icon: SquareCheck },
   exam: { label: "Exam", icon: GraduationCap },
   event: { label: "Event", icon: CalendarDays },
+  journal: { label: "Journal", icon: BookOpen },
 };
 
 /** One line in the palette: somewhere to go, something to do, or a find. */
@@ -91,6 +94,8 @@ function destinationOf(result: SearchResult): Destination {
       return { page: "tasks", examId: result.id };
     case "event":
       return { page: "schedule", date: result.date, eventId: result.id };
+    case "journal":
+      return { page: "documents", journalDate: result.date };
   }
 }
 
@@ -126,6 +131,7 @@ export function CommandPalette({
   const projects = useProjects(data, workspaceId);
   const exams = useExams(data, workspaceId);
   const events = useEvents(data, workspaceId);
+  const journal = useJournal(data, workspaceId);
   const createTask = useCreateTask(data, workspaceId);
   const createDocument = useCreateDocument(data, workspaceId);
   const [query, setQuery] = useState("");
@@ -143,6 +149,7 @@ export function CommandPalette({
           projects: projects.data ?? [],
           exams: exams.data ?? [],
           events: events.data ?? [],
+          journal: journal.data ?? [],
         },
         today,
       ),
@@ -154,6 +161,7 @@ export function CommandPalette({
       projects.data,
       exams.data,
       events.data,
+      journal.data,
       today,
     ],
   );

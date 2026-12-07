@@ -9,6 +9,7 @@ import {
 import type { CalendarEvent, EventRepeat } from "../events";
 import type { Exam } from "../exams";
 import type { Habit } from "../habits";
+import type { JournalMood, JournalSummary } from "../journal";
 import type { DocumentType, FileKind, Folder } from "../library";
 import type { DocumentLink, LinkKind } from "../links";
 import type { RepeatRule } from "../recurrence";
@@ -482,6 +483,107 @@ export function createLocalAtlasData(db: SqlDatabase): AtlasData {
       }
       return toDocument(
         await one<DocumentRow>(message, "documents", DOCUMENT_COLUMNS, id),
+      );
+    },
+
+    async listJournal() {
+      const rows = await db.select<{
+        date: string;
+        mood: number | null;
+        text: string;
+        updated_at: string;
+      }>(
+        "SELECT date, mood, text, updated_at FROM journal_entries WHERE text != '' OR mood IS NOT NULL ORDER BY date DESC",
+      );
+      return rows.map(
+        (row): JournalSummary => ({
+          date: row.date,
+          mood: row.mood as JournalMood | null,
+          text: row.text,
+          updatedAt: row.updated_at,
+        }),
+      );
+    },
+
+    async getJournalEntry(_workspaceId, date) {
+      const [row] = await db.select<{
+        content: string;
+        mood: number | null;
+      }>("SELECT content, mood FROM journal_entries WHERE date = ?", [date]);
+      if (!row) return null;
+      let parsed: ReturnType<typeof parseDocument>;
+      try {
+        parsed = parseDocument(JSON.parse(row.content));
+      } catch {
+        parsed = { ok: false, reason: "invalid" };
+      }
+      if (!parsed.ok) throw new Error("Could not open the journal entry.");
+      return {
+        date,
+        mood: row.mood as JournalMood | null,
+        content: parsed.document,
+      };
+    },
+
+    async saveJournalEntry({ date, content, mood }) {
+      const message = "Could not save the journal entry.";
+      const timestamp = now();
+      const [existing] = await db.select<{ date: string }>(
+        "SELECT date FROM journal_entries WHERE date = ?",
+        [date],
+      );
+      if (!existing) {
+        const start = content ?? createEmptyDocument();
+        await write(
+          message,
+          "INSERT INTO journal_entries (date, content, text, mood, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+          [
+            date,
+            JSON.stringify(start),
+            documentToPlainText(start),
+            mood ?? null,
+            timestamp,
+            timestamp,
+          ],
+        );
+      } else {
+        const assignments = ["updated_at = ?"];
+        const params: SqlValue[] = [timestamp];
+        if (content !== undefined) {
+          assignments.push("content = ?", "text = ?");
+          params.push(JSON.stringify(content), documentToPlainText(content));
+        }
+        if (mood !== undefined) {
+          assignments.push("mood = ?");
+          params.push(mood);
+        }
+        await write(
+          message,
+          `UPDATE journal_entries SET ${assignments.join(", ")} WHERE date = ?`,
+          [...params, date],
+        );
+      }
+      const [row] = await db.select<{
+        mood: number | null;
+        text: string;
+        updated_at: string;
+      }>("SELECT mood, text, updated_at FROM journal_entries WHERE date = ?", [
+        date,
+      ]);
+      if (!row) throw new Error(message);
+      return {
+        date,
+        mood: row.mood as JournalMood | null,
+        text: row.text,
+        updatedAt: row.updated_at,
+      };
+    },
+
+    async deleteJournalEntry(_workspaceId, date) {
+      await write(
+        "Could not delete the journal entry.",
+        "DELETE FROM journal_entries WHERE date = ?",
+        [date],
       );
     },
 

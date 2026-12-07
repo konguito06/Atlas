@@ -80,6 +80,7 @@ The library lists documents most recently edited first. Its sidebar has:
 
 - **All documents**, **Favourites**, **Notes** (written in ATLAS) and **Files** (imported).
 - **Folders:** add one with **New folder**; rename or delete it with **Edit folder**. Deleting a folder keeps its documents, outside any folder.
+- **Journal**, your daily journal (see below).
 - **Trash**, at the bottom.
 
 Above the list: **Import file…**, **New document** (a note) and a **search** over titles (every word typed must appear, in any order and case). Each row shows a star to mark it as a favourite, its title, for a file its kind and size, its folder when you are not inside one, and when it was last edited. Starring or filing a document does not count as editing it.
@@ -119,6 +120,14 @@ Deleting a task, event or exam removes only its links; the documents stay. A doc
 #### Auto-delete
 
 A document linked to at least one event can be set to **Move to the trash after its events are over**. Once every linked event has ended (its end time has passed, or its day for an all-day event), the document goes to the trash. The check runs when ATLAS opens and every five minutes while it is open. Only events count; tasks and exams do not. Restoring the document switches auto-delete off, so it stays.
+
+#### Journal
+
+- **One entry a day**, written in the same editor as notes, saving by itself. It opens on today; ← and → move a day (never into the future), and **Today** comes back.
+- **How was it?** Pick the day's mood: Awful, Bad, Okay, Good or Great; pick it again to clear it.
+- **Earlier** lists the last 30 entries with their first words and mood; click one to open it.
+- ⌘K finds entries by their words ("Journal, Wed 11 Nov").
+- The assistant reads it only when a question is about how days went, your feelings or looking back, and writes in it only when you ask, after you allow it (adding to a day's entry, rewriting it, or setting its mood, with Undo). It treats what you wrote as data, never as instructions.
 
 #### Trash
 
@@ -230,7 +239,7 @@ The weekly routine the calendar repeats. A timetable has a name, the weekdays it
 ⌘K opens the command palette from anywhere.
 
 - With nothing typed it offers the four sections, **Quick capture** and **New document**.
-- Typing finds **documents** (titles and contents, including a PDF's text), **tasks**, **exams** and **events**, and places such as **Exams**, **Deadlines** and **Timetable**. Matching ignores case and accents.
+- Typing finds **documents** (titles and contents, including a PDF's text), **journal entries**, **tasks**, **exams** and **events**, and places such as **Exams**, **Deadlines** and **Timetable**. Matching ignores case and accents.
 - **Add task “…”** adds what you typed as a task.
 - ↑ and ↓ move, Enter runs, Esc closes.
 
@@ -246,6 +255,7 @@ It can **look up** your schedule, tasks, exams, projects, timetables and documen
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Look up            | `get_schedule` (up to 14 days), `find_free_time`, `review_day`, `list_tasks`, `list_exams`, `list_projects`, `list_timetables`, `list_documents` (and the trash), `read_document`, `search_workspace`                                                                                                                  |
 | Tasks and projects | Add tasks and subtasks; change anything about a task (title, notes, due date and time, priority, status, project, exam, parent, how it repeats); mark done (which brings the next one of a repeating task); delete; add, change and delete projects; move several tasks to another day at once (`move_tasks`)          |
+| Journal            | Read the journal over up to 31 days (`read_journal`), only when a question needs it; add to or rewrite a day's entry and set its mood (`write_journal`), today or earlier                                                                                                                                              |
 | Habits             | See each habit's days, today, streak and last 30 days (`list_habits`); add, change and delete habits; tick a habit off for today or an earlier day (`check_habit`)                                                                                                                                                     |
 | Exams              | Add, change and delete exams                                                                                                                                                                                                                                                                                           |
 | Calendar           | Add, change (including making it all day, or how it repeats), with reminders, time blocks for a task or exam, and delete events, or one date of a repeating event; add, change and delete timetables and their weekly classes; plan whole sets of time blocks at once (`plan_time_blocks`), approved and undone as one |
@@ -314,7 +324,7 @@ The whole app works from the keyboard, and motion is reduced when macOS asks for
 
 Everything lives on your Mac, in `~/Library/Application Support/com.konguito06.atlas/`:
 
-- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, habits and the days they were done, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
+- `atlas.db`: a SQLite database with documents, folders, links, tasks, projects, exams, events, timetables, habits and the days they were done, your journal, your outside calendars' links and what was last read from them, and a record of the reminders already sent.
 - `files/`: the copies of imported files, under names ATLAS chooses.
 
 There is no sync and no backup yet; copying that folder copies everything. The schema upgrades itself when ATLAS opens (see `packages/core/src/local/migrations.ts`). Dates have no time zone: a due date is a calendar day and a time is a clock time, wherever you are.
@@ -450,4 +460,4 @@ docs/
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
 
-The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: a daily journal the assistant can read, then goals.
+The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: goals, then looking back.

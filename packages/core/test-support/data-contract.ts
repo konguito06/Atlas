@@ -4,6 +4,7 @@ import {
   type AtlasData,
   type AtlasDocument,
   createEmptyDocument,
+  markdownToDocument,
   parseDocument,
   toLocalDate,
 } from "../src";
@@ -566,6 +567,60 @@ export function describeAtlasData(
         expect(left?.taskId).toBeUndefined();
         expect(left?.examId).toBeUndefined();
         await data.deleteEvent(blockId);
+      });
+    });
+
+    describe("journal", () => {
+      test("keeps one entry a day, its words and mood changed apart", async () => {
+        const date = "2031-05-04";
+        expect(await data.getJournalEntry(workspaceId, date)).toBeNull();
+
+        const content = markdownToDocument(
+          "A long day.\n\nThe exam went well.",
+        );
+        const saved = await data.saveJournalEntry({
+          workspaceId,
+          date,
+          content,
+        });
+        expect(saved).toMatchObject({
+          date,
+          mood: null,
+          text: "A long day.\nThe exam went well.",
+        });
+        await data.saveJournalEntry({ workspaceId, date, mood: 4 });
+        expect(await data.getJournalEntry(workspaceId, date)).toEqual({
+          date,
+          mood: 4,
+          content,
+        });
+
+        await data.saveJournalEntry({
+          workspaceId,
+          date: "2031-05-05",
+          mood: 2,
+        });
+        await data.saveJournalEntry({
+          workspaceId,
+          date: "2031-05-06",
+          content: markdownToDocument(""),
+        });
+        const listed = (await data.listJournal(workspaceId)).filter((entry) =>
+          entry.date.startsWith("2031-05"),
+        );
+        expect(listed.map((entry) => [entry.date, entry.mood])).toEqual([
+          ["2031-05-05", 2],
+          ["2031-05-04", 4],
+        ]);
+
+        await data.saveJournalEntry({ workspaceId, date, mood: null });
+        expect(
+          (await data.getJournalEntry(workspaceId, date))?.mood,
+        ).toBeNull();
+        for (const each of ["2031-05-04", "2031-05-05", "2031-05-06"]) {
+          await data.deleteJournalEntry(workspaceId, each);
+        }
+        expect(await data.getJournalEntry(workspaceId, date)).toBeNull();
       });
     });
 

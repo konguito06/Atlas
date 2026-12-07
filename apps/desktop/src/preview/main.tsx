@@ -3,7 +3,7 @@
 // by `pnpm dev` at /preview.html; never part of the built app.
 
 import type { AssistantEngine } from "@atlas/core";
-import { addDays, toLocalDate } from "@atlas/core";
+import { addDays, markdownToDocument, toLocalDate } from "@atlas/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -129,6 +129,27 @@ const data = createFakeData({
     ...(ago % 2 === 0 ? [{ habitId: "gym", date: day(-ago) }] : []),
     { habitId: "plan", date: day(-ago) },
   ]),
+  journal: [
+    {
+      date: day(-1),
+      mood: 4,
+      content: markdownToDocument(
+        "Finished the Redes report draft. Gym in the evening, then an early night.",
+      ),
+    },
+    {
+      date: day(-2),
+      mood: 2,
+      content: markdownToDocument(
+        "Couldn't focus on Análise. Too much coffee, not enough sleep.",
+      ),
+    },
+    {
+      date: day(-4),
+      mood: 5,
+      content: markdownToDocument("Table tennis win, dinner with Ana."),
+    },
+  ],
   // An outside calendar, as if downloaded a few minutes ago.
   calendars: [
     {

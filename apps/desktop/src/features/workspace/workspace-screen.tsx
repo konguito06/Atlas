@@ -243,6 +243,7 @@ function WorkspaceLayout({
                 data={data}
                 workspaceId={workspace.id}
                 initialDocumentId={place.documentId}
+                initialJournalDate={place.journalDate}
                 files={files}
                 onGo={go}
               />

@@ -13,6 +13,7 @@ import {
   useOrganizeDocument,
 } from "@atlas/core";
 import {
+  BookOpen,
   File,
   Files,
   FileText,
@@ -29,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FolderDialog } from "./folder-dialog";
+import { JournalView } from "./journal-view";
 import { TrashView } from "./trash-view";
 
 const editedFormat = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
@@ -46,12 +48,15 @@ export function LibraryView({
   workspaceId,
   files,
   onOpen,
+  initialJournalDate,
 }: {
   data: AtlasData;
   workspaceId: string;
   /** Imported files. Without it there is no Import button. */
   files?: FileAccess;
   onOpen: (documentId: string) => void;
+  /** Opens the journal on this day, when arriving from a link to it. */
+  initialJournalDate?: string;
 }) {
   const documents = useDocuments(data, workspaceId);
   const folders = useFolders(data, workspaceId);
@@ -59,7 +64,12 @@ export function LibraryView({
   const organize = useOrganizeDocument(data, workspaceId);
   const importFiles = useImportFiles(data, workspaceId, files);
   const [scope, setScope] = useState<LibraryScope>({ kind: "all" });
-  const [inTrash, setInTrash] = useState(false);
+  // The trash or the journal, shown in place of the list.
+  const [special, setSpecial] = useState<"trash" | "journal" | undefined>(
+    initialJournalDate ? "journal" : undefined,
+  );
+  const inTrash = special === "trash";
+  const inJournal = special === "journal";
   const [query, setQuery] = useState("");
   const [folderDialog, setFolderDialog] = useState<"create" | "edit">();
 
@@ -107,7 +117,7 @@ export function LibraryView({
   function place(
     label: string,
     icon: LucideIcon,
-    target: LibraryScope | "trash",
+    target: LibraryScope | "trash" | "journal",
     current: boolean,
   ) {
     const Icon = icon;
@@ -117,8 +127,12 @@ export function LibraryView({
           type="button"
           aria-current={current ? "page" : undefined}
           onClick={() => {
-            setInTrash(target === "trash");
-            if (target !== "trash") setScope(target);
+            if (target === "trash" || target === "journal") {
+              setSpecial(target);
+            } else {
+              setSpecial(undefined);
+              setScope(target);
+            }
           }}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors select-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -149,19 +163,19 @@ export function LibraryView({
             "All documents",
             Files,
             { kind: "all" },
-            !inTrash && activeScope.kind === "all",
+            !special && activeScope.kind === "all",
           )}
           {place(
             "Favourites",
             Star,
             { kind: "favorites" },
-            !inTrash && activeScope.kind === "favorites",
+            !special && activeScope.kind === "favorites",
           )}
           {place(
             "Notes",
             NotebookPen,
             { kind: "type", type: "text" },
-            !inTrash &&
+            !special &&
               activeScope.kind === "type" &&
               activeScope.type === "text",
           )}
@@ -169,10 +183,14 @@ export function LibraryView({
             "Files",
             Paperclip,
             { kind: "type", type: "file" },
-            !inTrash &&
+            !special &&
               activeScope.kind === "type" &&
               activeScope.type === "file",
           )}
+        </ul>
+
+        <ul className="mt-4 grid gap-0.5">
+          {place("Journal", BookOpen, "journal", inJournal)}
         </ul>
 
         <p className="mt-6 px-2 text-xs text-muted-foreground">Folders</p>
@@ -182,7 +200,7 @@ export function LibraryView({
               item.name,
               FolderIcon,
               { kind: "folder", folderId: item.id },
-              !inTrash && folder?.id === item.id,
+              !special && folder?.id === item.id,
             ),
           )}
         </ul>
@@ -202,7 +220,13 @@ export function LibraryView({
 
       <section className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-12 pt-14 pb-16">
-          {inTrash ? (
+          {inJournal ? (
+            <JournalView
+              data={data}
+              workspaceId={workspaceId}
+              initialDate={initialJournalDate}
+            />
+          ) : inTrash ? (
             <TrashView data={data} workspaceId={workspaceId} />
           ) : (
             <>
