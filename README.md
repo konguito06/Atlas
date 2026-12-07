@@ -287,7 +287,7 @@ Voice input is not available yet; its button is in place and switched off.
 
 ### Settings
 
-- **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Navy": deep navy), both with red kept for emphasis.
+- **Appearance:** System, Light ("Polar": polar white with glacier blue) or Dark ("Midnight": deep teal-ink with cloud white, its own palette), both with red kept for emphasis.
 - **Sidebar:** expanded or compact.
 - **Calendars:** add an outside calendar by name, colour and iCal link (in Google Calendar: Settings, the calendar, "Secret address in iCal format"; in iCloud: share it as a public calendar and copy the link), see how many dates were read and when, or why the last download failed, refresh them all, or remove one. The link is private (anyone with it can read the calendar), so it is typed into a hidden field and kept only on this Mac.
 - **Reminders:** allow notifications, and the reminder new events and exams start with.
@@ -435,7 +435,7 @@ docs/
 - **Documents** are a versioned, restricted ProseMirror JSON format (decision 0001), validated on the way in and out; never stored as HTML. Imported files are kept beside the database and reached through a `FileAccess` interface; the web view never handles paths on the Mac (decision 0006).
 - **The calendar is computed**, not stored: `scheduleDays()` builds each date from timetables, events, exams and tasks. Deadlines are computed too.
 - **The assistant** (decisions 0004 and 0005): `assistant-engine.ts` is the tool loop and does not know which provider answers (`ChatModel`); `openai.ts` speaks OpenAI's chat format, which Gemini also accepts; tools live in `assistant-tools*.ts`, each with a Zod input schema, a run over `AtlasData`, and for changes a plain-words summary and an undo.
-- **Design** (decisions 0003 and 0007): a 60/30/10 palette of Polar White, Glacier Blue and Racing Red in `index.css`, with roles built on it; components use only roles. Light ("Polar") and dark ("Navy") are a `data-theme` attribute on `<html>`, chosen before the first paint. The assistant's sphere is particles on a canvas.
+- **Design** (decisions 0003, 0007 and 0012): a 60/30/10 palette of Polar White, Glacier Blue and Racing Red in `index.css`, with roles built on it; components use only roles. Light ("Polar") and dark ("Midnight", decision 0012) are a `data-theme` attribute on `<html>`, chosen before the first paint. The assistant's sphere is particles on a canvas.
 
 ### Tests
 
@@ -469,5 +469,6 @@ docs/
 | [0009](docs/decisions/0009-gemini-instead-of-openai.md)                               | The assistant on Google Gemini's free tier instead of OpenAI                 |
 | [0010](docs/decisions/0010-quick-capture-read-on-the-device.md)                       | Quick capture read on the device, with a global shortcut                     |
 | [0011](docs/decisions/0011-outside-calendars-by-ical-link.md)                         | Outside calendars read from their iCal links                                 |
+| [0012](docs/decisions/0012-midnight-dark-palette.md)                                  | The dark theme's own palette, Midnight                                       |
 
 The [roadmap](docs/roadmap.md) lists what each section has and lacks, and the order of work. Coming next: looking back (a weekly review and time spent per project or subject).

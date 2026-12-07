@@ -67,6 +67,13 @@
   --atlas-slate: #64748b;
   --atlas-line: #e2e8f0;
   --atlas-navy: #0e1626;
+  /* Midnight, the night palette: deep teal-ink, from dark to light. */
+  --atlas-midnight: #06141b;
+  --atlas-deep-ocean: #11212d;
+  --atlas-slate-blue: #253745;
+  --atlas-blue-mist: #4a5c6a;
+  --atlas-ash-blue: #9ba8ab;
+  --atlas-cloud: #ccd0cf;
   --radius: 0.75rem;
 }
 
@@ -118,42 +125,44 @@
 }
 
 /*
- * Night ("Navy"): a deep navy ground, glacier blue turned to light, and
- * the same red, a little brighter. Never plain black.
+ * Night ("Midnight", decision 0012): a deep teal-ink ground in six steps,
+ * from Midnight Teal to Cloud White, with cloud white for what can be
+ * pressed and the same red for emphasis. Its own palette, not the day's
+ * turned dark; never plain black.
  */
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: var(--atlas-navy);
-  --foreground: #e6edf6;
-  --card: #131e30;
-  --card-foreground: #e6edf6;
-  --popover: #16233a;
-  --popover-foreground: #e6edf6;
-  --surface: #182740;
-  --primary: #a9c8ee;
-  --primary-foreground: #0b1322;
-  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%230b1322' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5'/%3E%3C/svg%3E");
-  --link: #9cc3f0;
-  --secondary: #182740;
-  --secondary-foreground: #e6edf6;
-  --muted: #16233a;
-  --muted-foreground: #8a9bb3;
-  --accent: #1f3352;
-  --accent-foreground: #dbe8f8;
-  --destructive: #ff6b7a;
-  --border: rgb(148 163 184 / 14%);
-  --input: rgb(148 163 184 / 26%);
-  --ring: #7fa9dc;
-  --signal: #ff4d5e;
-  --sidebar: #0b1220;
-  --sidebar-foreground: #e6edf6;
-  --sidebar-accent: #1c2d47;
-  --sidebar-accent-foreground: #dbe8f8;
-  --sidebar-border: rgb(148 163 184 / 10%);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px -12px rgb(0 0 0 / 45%);
-  --sphere-particle: 186 214 245;
-  --sphere-glow: 96 165 250;
-  --sphere-accent: 255 77 94;
+  --background: var(--atlas-midnight);
+  --foreground: #e2e7e6;
+  --card: #0c1b24;
+  --card-foreground: #e2e7e6;
+  --popover: var(--atlas-deep-ocean);
+  --popover-foreground: #e2e7e6;
+  --surface: var(--atlas-deep-ocean);
+  --primary: var(--atlas-cloud);
+  --primary-foreground: var(--atlas-midnight);
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2306141b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5'/%3E%3C/svg%3E");
+  --link: #8fc1d4;
+  --secondary: var(--atlas-deep-ocean);
+  --secondary-foreground: #e2e7e6;
+  --muted: #0f1e28;
+  --muted-foreground: var(--atlas-ash-blue);
+  --accent: var(--atlas-slate-blue);
+  --accent-foreground: #eef1f0;
+  --destructive: #ff6f7b;
+  --border: rgb(155 168 171 / 13%);
+  --input: rgb(155 168 171 / 24%);
+  --ring: #6f9cad;
+  --signal: #ff5a65;
+  --sidebar: #040f15;
+  --sidebar-foreground: #e2e7e6;
+  --sidebar-accent: #1a2c38;
+  --sidebar-accent-foreground: #eef1f0;
+  --sidebar-border: rgb(155 168 171 / 9%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 25%), 0 10px 28px -14px rgb(0 0 0 / 55%);
+  --sphere-particle: 206 216 215;
+  --sphere-glow: 92 156 176;
+  --sphere-accent: 255 90 101;
 }
 
 @layer base {

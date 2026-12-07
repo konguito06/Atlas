@@ -12,7 +12,7 @@ The first look (sand, navy, teal, gold, no cards) read as quiet but plain, and t
 
 - **Polar White (#F8FAFC) is the ground (about 60%), Glacier Blue (#D9E7F7, with #EEF3FB and the deep #23466E) the identity (30%), Racing Red (#D7263D) the emphasis (10%).** Text is ink (#0F172A) and slate (#64748B); lines are #E2E8F0.
 - **Red is for emphasis only:** "now", today in the calendar and week, alerts such as overdue counts and an exam within three days, the selected section's marker, favourites, and small details of the assistant. Never a large background.
-- **Light theme ("Polar")** is white cards on the polar ground with a glacier sidebar. **Dark theme ("Navy")** is a deep navy ground (#0E1626) with navy cards, glacier blue turned to light, and a brighter red (#FF4D5E).
+- **Light theme ("Polar")** is white cards on the polar ground with a glacier sidebar. **Dark theme ("Navy", replaced by "Midnight" in decision 0012)** is a deep navy ground (#0E1626) with navy cards, glacier blue turned to light, and a brighter red (#FF4D5E).
 - The roles keep their names (`background`, `card`, `primary`, `accent`, `signal`, `link`, …); `surface` (a soft glacier fill) and `shadow-card` are added. Components still use roles only.
 
 ### Shape
