@@ -49,6 +49,75 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --ease-atlas: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /*
+   * Springs, sampled from the spring equations (docs/design/research.md):
+   * "spring" is critically damped and never overshoots, the default for
+   * anything that moves; "pop" overshoots by 4% and is kept for small
+   * things that are switched on, such as a tick. "exit" leaves quickly.
+   */
+  --ease-spring: linear(
+    0,
+    0.057,
+    0.179,
+    0.319,
+    0.453,
+    0.571,
+    0.669,
+    0.748,
+    0.811,
+    0.859,
+    0.895,
+    0.923,
+    0.944,
+    0.959,
+    0.97,
+    0.979,
+    0.985,
+    0.989,
+    0.992,
+    0.994,
+    0.996,
+    0.997,
+    0.998,
+    0.999,
+    1
+  );
+  --ease-pop: linear(
+    0,
+    0.024,
+    0.085,
+    0.171,
+    0.269,
+    0.373,
+    0.476,
+    0.573,
+    0.663,
+    0.742,
+    0.81,
+    0.868,
+    0.915,
+    0.953,
+    0.982,
+    1.004,
+    1.019,
+    1.029,
+    1.035,
+    1.038,
+    1.038,
+    1.037,
+    1.034,
+    1.03,
+    1.026,
+    1.022,
+    1.019,
+    1.015,
+    1.012,
+    1.009,
+    1.006,
+    1.004,
+    1
+  );
+  --ease-exit: cubic-bezier(0.4, 0, 0.9, 0.6);
 }
 
 /*
@@ -75,6 +144,16 @@
   --atlas-ash-blue: #9ba8ab;
   --atlas-cloud: #ccd0cf;
   --radius: 0.75rem;
+  /*
+   * Motion durations. Small feedback is instant or fast; things that move
+   * across the screen take longer; nothing the person waits on takes more
+   * than "slow". Atlas's own opening is the one exception (assistant-panel).
+   */
+  --motion-instant: 100ms;
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-slow: 420ms;
+  --motion-slower: 700ms;
 }
 
 /*
@@ -178,6 +257,17 @@
   ::selection {
     background: color-mix(in oklch, var(--accent) 80%, transparent);
   }
+  /*
+   * Titles tighten as they grow (tracking is size-specific); a utility on
+   * the element still wins.
+   */
+  h1.font-heading {
+    letter-spacing: -0.022em;
+    line-height: 1.08;
+  }
+  h2.font-heading {
+    letter-spacing: -0.012em;
+  }
   /* A Mac app does not show the pointing hand on its controls. */
   button,
   select,
@@ -198,10 +288,16 @@
   height: 1rem;
   border: 1.5px solid var(--input);
   border-radius: 0.3125rem;
-  background: var(--card) center / 0.75rem no-repeat;
+  background: var(--card) center / 0 no-repeat;
   transition:
-    background-color 150ms,
-    border-color 150ms;
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    background-size var(--motion-base) var(--ease-pop),
+    scale var(--motion-instant) var(--ease-atlas);
+}
+.atlas-check:active,
+.atlas-prose input[type="checkbox"]:active {
+  scale: 0.88;
 }
 .atlas-check:hover,
 .atlas-prose input[type="checkbox"]:hover {
@@ -212,6 +308,7 @@
   border-color: var(--primary);
   background-color: var(--primary);
   background-image: var(--check-mark);
+  background-size: 0.75rem;
 }
 .atlas-check:focus-visible,
 .atlas-prose input[type="checkbox"]:focus-visible {
@@ -227,11 +324,97 @@
   }
 }
 .atlas-enter {
-  animation: atlas-enter 280ms var(--ease-atlas) both;
+  animation: atlas-enter var(--motion-slow) var(--ease-spring) both;
 }
+
+/*
+ * Parts of a page arriving one after another, a beat apart, so the eye
+ * reads them in order. Only the first eight are staggered.
+ */
+.atlas-stagger > * {
+  animation: atlas-enter var(--motion-slow) var(--ease-spring) both;
+}
+.atlas-stagger > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.atlas-stagger > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.atlas-stagger > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.atlas-stagger > :nth-child(5) {
+  animation-delay: 160ms;
+}
+.atlas-stagger > :nth-child(6) {
+  animation-delay: 200ms;
+}
+.atlas-stagger > :nth-child(7) {
+  animation-delay: 240ms;
+}
+.atlas-stagger > :nth-child(n + 8) {
+  animation-delay: 280ms;
+}
+
+/*
+ * Dialogs materialise: they arrive as a surface does, from a little smaller
+ * and out of focus, and leave faster than they came. The scrim only fades.
+ */
+@keyframes atlas-materialize {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    filter: blur(6px);
+  }
+}
+@keyframes atlas-dematerialize {
+  to {
+    opacity: 0;
+    scale: 0.98;
+    filter: blur(3px);
+  }
+}
+@keyframes atlas-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes atlas-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+[data-slot="dialog-content"][data-open] {
+  animation: atlas-materialize var(--motion-base) var(--ease-spring) both;
+}
+[data-slot="dialog-content"][data-closed] {
+  animation: atlas-dematerialize var(--motion-fast) var(--ease-exit) both;
+}
+[data-slot="dialog-overlay"][data-open] {
+  animation: atlas-fade-in var(--motion-base) var(--ease-atlas) both;
+}
+[data-slot="dialog-overlay"][data-closed] {
+  animation: atlas-fade-out var(--motion-fast) var(--ease-exit) both;
+}
+
+/*
+ * Reduced motion keeps what explains a change (fades) and drops what moves
+ * or scales.
+ */
 @media (prefers-reduced-motion: reduce) {
-  .atlas-enter {
+  .atlas-enter,
+  .atlas-stagger > * {
     animation: none;
+  }
+  [data-slot="dialog-content"][data-open] {
+    animation: atlas-fade-in var(--motion-fast) linear both;
+  }
+  [data-slot="dialog-content"][data-closed] {
+    animation: atlas-fade-out var(--motion-fast) linear both;
+  }
+  .atlas-check,
+  .atlas-prose input[type="checkbox"] {
+    transition: none;
   }
 }
 
